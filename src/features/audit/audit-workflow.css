@@ -44,9 +44,9 @@
 .aw-execution-heading h2 { margin: 0; font-size: 17px; font-weight: 550; }
 .aw-execution-heading p { font-size: 12px; color: var(--muted); line-height: 1.8; margin: 9px 0 0; max-width: 74ch; overflow-wrap: anywhere; }
 .aw-execution-actions { flex-shrink: 0; }
-.aw-execution-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 19px; padding: 13px 24px 17px; font-size: 11px; color: var(--subtle); }
+.aw-execution-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 19px; padding: 13px 24px 17px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--subtle); }
 .aw-execution-meta > span { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
-.aw-execution-meta code { font-size: 10px; padding: 2px 4px; background: var(--surface-subtle); border-radius: 3px; }
+.aw-execution-meta code { font-size: 11px; line-height: 1.4; padding: 2px 5px; background: var(--surface-subtle); border-radius: 3px; }
 .aw-execution-meta .aw-reconnecting { color: var(--warning); }
 .aw-text-running { color: var(--accent); }
 .aw-text-succeeded { color: var(--success); }
@@ -57,7 +57,7 @@
 .aw-node-detail-status { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; }
 .aw-node-detail h3 { font-size: 14px; font-weight: 550; margin: 10px 0 7px; }
 .aw-node-detail p { font-size: 12px; line-height: 1.9; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-.aw-node-time { display: block; color: var(--subtle); font-size: 11px; margin-top: 10px; line-height: 1.8; }
+.aw-node-time { display: block; color: var(--subtle); font-size: 11px; font-variant-numeric: tabular-nums; margin-top: 10px; line-height: 1.8; }
 .aw-detail-label { display: block; font-size: 11px; color: var(--subtle); margin-bottom: 9px; }
 .aw-evidence-list { list-style: none; margin: 0; padding: 0; min-width: 0; }
 .aw-evidence-list > li + li { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -75,12 +75,12 @@
 .aw-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-bottom: 21px; border-bottom: 1px solid var(--line); }
 .aw-section-label { display: flex; align-items: center; gap: 6px; color: var(--accent); font-size: 11px; margin-bottom: 10px; }
 .aw-section-heading :is(h1, h2) { font-size: 21px; font-weight: 550; margin: 0; overflow-wrap: anywhere; }
-.aw-section-heading p { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin: 9px 0 0; }
-.aw-section-heading code { padding: 2px 5px; border: 1px solid var(--line); border-radius: 3px; font-size: 10px; }
+.aw-section-heading p { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); margin: 9px 0 0; }
+.aw-section-heading code { line-height: 1.4; padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; font-size: 11px; }
 .aw-section-heading p > span { margin-left: 8px; }
 .aw-downloads { display: flex; gap: 7px; flex-shrink: 0; }
 .aw-report-stats { display: grid; grid-template-columns: repeat(3, minmax(84px, .5fr)) minmax(0, 1.5fr); align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); gap: 18px; }
-.aw-report-stats > div > strong { font-size: 34px; font-weight: 450; line-height: 1.2; letter-spacing: -1px; }
+.aw-report-stats > div > strong { font-size: 34px; font-weight: 450; font-variant-numeric: tabular-nums; line-height: 1.2; letter-spacing: -1px; }
 .aw-report-stats > div > span { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; margin-top: 7px; }
 .aw-report-stats > div:first-child svg { color: var(--success); }
 .aw-report-stats > div:nth-child(2) svg { color: var(--warning); }
@@ -102,7 +102,7 @@
 .aw-agent-activity { margin-bottom: 22px; }
 .aw-agent-activity ol { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
 .aw-agent-activity li { display: grid; grid-template-columns: 61px 12px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
-.aw-agent-activity time { font-size: 10px; font-variant-numeric: tabular-nums; padding-top: 3px; }
+.aw-agent-activity time { font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.4; padding-top: 2px; }
 .aw-agent-activity li > span { color: var(--accent); }
 .aw-agent-activity .aw-agent-event-failed > span { color: var(--error); }
 .aw-agent-activity p { margin: 0; font-size: 11px; }

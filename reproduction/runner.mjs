@@ -1,9 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { dependencyFingerprint } from './environment-utils.mjs';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
-import { commandTokens as tokens, dependencyCommand as isInstall, pytestCommand } from './commands.mjs';
+import { commandTokens as tokens, dependencyCommand as isInstall } from './commands.mjs';
+import { appendBounded, classifyFailure } from './output-utils.mjs';
 
 const planPath = process.env.REPRO_PLAN || '/input/plan.json';
 const workspace = resolve(process.env.REPRO_WORKSPACE || '/workspace');
@@ -33,17 +35,27 @@ function localUrl(target) {
 }
 function run(command, detached = false, dependencyInstall = false) {
   let [file, ...args] = tokens(command);
-  if (file === 'npx') args = ['--no-install', ...args];
+  if (file === 'npx' && args[0] === 'tsx') {
+    for (const [index, arg] of args.entries()) {
+      if (arg !== '--tsconfig' && !arg.startsWith('--tsconfig=')) continue;
+      const config = arg === '--tsconfig' ? args[index + 1] : arg.slice('--tsconfig='.length);
+      const target = relative(workspace, realpathSync(resolve(workdir, config)));
+      if (isAbsolute(target) || target === '..' || target.startsWith('..' + sep)) throw new Error('TypeScript config escaped workspace.');
+    }
+  }
+  if (file === 'npx' && ['tsx', 'vitest'].includes(args[0]) && !existsSync(resolve(workdir, 'node_modules/.bin', args[0]))) {
+    file = '/opt/repocare/node_modules/.bin/' + args.shift();
+  } else if (file === 'npx') args = ['--no-install', ...args];
   if (dependencyInstall && file === 'npm') args = [...args, '--ignore-scripts', '--no-audit', '--no-fund'];
   const child = spawn(file, args, { cwd: workdir, env: { ...process.env, HOME: '/tmp/repocare-home', CI: '1', NO_COLOR: '1', PYTHONPATH: `${workdir}/src:${workdir}:${workdir}/.repocare-python`, PYTHONDONTWRITEBYTECODE: '1', PIP_DISABLE_PIP_VERSION_CHECK: '1', npm_config_update_notifier: 'false' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
-  child.stdout.on('data', chunk => { stdout = (stdout + chunk).slice(-6000); output.stdout = (output.stdout + chunk).slice(-1_000_000); });
-  child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-6000); output.stderr = (output.stderr + chunk).slice(-1_000_000); });
+  child.stdout.setEncoding('utf8').on('data', chunk => { stdout = appendBounded(stdout, chunk); output.stdout = (output.stdout + chunk).slice(-1_000_000); });
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr = appendBounded(stderr, chunk); output.stderr = (output.stderr + chunk).slice(-1_000_000); });
   if (detached) { background.push(child); return Promise.resolve({ code: 0, background: true }); }
   return new Promise((accept, reject) => {
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(Object.assign(new Error('Command timed out.'), { failureKind: 'timeout' })); }, Math.max(1, maxMs - (Date.now() - started)));
     child.once('error', error => { clearTimeout(timer); reject(error); });
-    child.once('exit', code => { clearTimeout(timer); const failureKind = code === 0 ? undefined : dependencyInstall ? 'dependencies' : /ModuleNotFoundError|ImportError:/.test(stdout + stderr) ? 'dependencies' : pytestCommand(command) ? code === 1 ? 'assertion' : [2, 3, 4, 5].includes(code) ? 'collection' : 'unknown' : 'unknown'; accept({ code: code ?? 1, stdout, stderr, failureKind }); });
+    child.once('close', code => { clearTimeout(timer); const failureKind = classifyFailure(command, code, stdout + '\n' + stderr, workdir, dependencyInstall); accept({ code: code ?? 1, stdout, stderr, failureKind }); });
   });
 }
 async function waitFor(target) {
@@ -135,12 +147,11 @@ function observedOracle() {
   return false;
 }
 
-function environmentSnapshot() {
+async function environmentSnapshot() {
   const python = spawnSync('python3', ['-I', '/opt/repocare/dependency-snapshot.py', resolve(workdir, '.repocare-python')], { encoding: 'utf8', timeout: 10000, maxBuffer: 500000, cwd: '/tmp' });
-  if (python.status !== 0) return { node: process.versions.node, platform: process.platform, dependencies: 'unavailable' };
-  const value = JSON.parse(python.stdout);
-  dependencyInventory = value;
-  return { node: process.versions.node, platform: process.platform, python: value.python, pytestDistribution: value.effectiveToolDistributions.pytest, dependencies: createHash('sha256').update(JSON.stringify(value)).digest('hex') };
+  const value = python.status === 0 ? JSON.parse(python.stdout) : undefined;
+  dependencyInventory = value || {};
+  return { node: process.versions.node, platform: process.platform, python: value?.python, pytestDistribution: value?.effectiveToolDistributions.pytest, dependencies: await dependencyFingerprint(workdir, value) };
 }
 
 try {
@@ -151,7 +162,7 @@ try {
     for (const part of plan.workingDirectory.split('/')) { current = resolve(current, part); if ((await lstat(current)).isSymbolicLink()) throw new Error('Working directory cannot contain symlinks.'); }
     if (!(await lstat(workdir)).isDirectory()) throw new Error('Working directory is not a directory.');
   }
-  output.environment = environmentSnapshot();
+  output.environment = await environmentSnapshot();
   if (phase === 'preflight') {
     const checked = spawnSync('python3', ['-I', '/opt/repocare/preflight.py'], { encoding: 'utf8', timeout: Math.min(maxMs, 30000), maxBuffer: 500000, cwd: '/tmp' });
     if (checked.status !== 0) throw Object.assign(new Error('Static environment inspection did not complete; repository code was not executed.'), { failureKind: 'setup' });
@@ -181,7 +192,7 @@ try {
       await writeProgress(currentStep, `准备完成：${step.command || step.target || step.path || step.type}`);
     }
     if (plan.mode === 'browser') await browserSteps(plan.steps, plan.setup.length);
-    else for (const [index, step] of plan.steps.entries()) { const currentStep = plan.setup.length + index + 1; await writeProgress(currentStep, `正在执行：${step.command || step.target || step.path || step.type}`); const result = await commandStep(step); output.steps.push({ index, type: step.type, command: step.command, target: step.target, path: step.path, phase: 'verify', ...result, ok: result.code === undefined || result.code === 0 }); await writeProgress(currentStep, `已完成：${step.command || step.target || step.path || step.type}`); }
+    else for (const [index, step] of plan.steps.entries()) { const currentStep = plan.setup.length + index + 1; await writeProgress(currentStep, `正在执行：${step.command || step.target || step.path || step.type}`); const result = await commandStep(step); output.steps.push({ index, type: step.type, command: step.command, target: step.target, path: step.path, phase: 'verify', ...result, ok: !result.failureKind && (result.code === undefined || result.code === 0) }); await writeProgress(currentStep, `已完成：${step.command || step.target || step.path || step.type}`); }
     await writeProgress(totalSteps, '本次验证步骤已完成，正在判断机器判据');
     output.failureKind = output.steps.find(step => step.failureKind && ['dependencies', 'collection'].includes(step.failureKind))?.failureKind || output.steps.find(step => step.failureKind)?.failureKind;
     output.reproduced = !['dependencies', 'collection', 'setup'].includes(output.failureKind) && observedOracle();
@@ -193,7 +204,7 @@ try {
   output.error = error instanceof Error ? error.message : String(error);
   output.summary = phase === 'dependencies' ? 'Dependency preparation failed.' : 'The isolated attempt failed before the oracle could be evaluated.';
 } finally {
-  try { output.environment = environmentSnapshot(); } catch { output.environment = { dependencies: 'unavailable' }; }
+  try { output.environment = await environmentSnapshot(); } catch { output.environment = { dependencies: 'unavailable' }; }
   for (const child of background) child.kill('SIGTERM');
   output.durationMs = Date.now() - started;
   await writeFile(`${artifacts}/stdout.log`, output.stdout, 'utf8');

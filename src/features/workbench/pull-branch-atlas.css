@@ -22,7 +22,7 @@
 .branch-options button{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 8px;border-radius:7px;background:none;color:var(--ink);font:inherit;font-size:12.5px;text-align:left}
 .branch-options button>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .branch-options button>svg{flex:none;color:var(--muted)}.branch-options .branch-star{color:var(--warning)}.branch-options .branch-check{color:var(--accent)}
-.branch-options code{flex:none;font-family:var(--font-mono);font-size:11px;color:var(--subtle)}
+.branch-options code{flex:none;font-family:var(--font-mono);font-size:11px;font-variant-numeric:tabular-nums;color:var(--subtle)}
 .branch-options button:hover{background:var(--surface-subtle)}
 .branch-options button.is-current{background:var(--accent-tint);font-weight:600}
 .branch-options-empty,.branch-options-error{margin:8px 6px;font-size:12px;color:var(--muted)}.branch-options-error{color:var(--error)}

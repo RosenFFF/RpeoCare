@@ -1,6 +1,6 @@
 import type { ContributorJourneyContext, ContributorJourneySource, ReproductionPlan, ReproductionStep } from '@/contracts/workbench';
 import type { RepoSnapshot } from '@/contracts/audit';
-import { splitCommand, validateReproductionPlan } from '@/server/reproduction/plan';
+import { splitCommand, validateReproductionPlan } from '../reproduction/plan';
 import { dependencyCommand } from '../../../reproduction/commands.mjs';
 
 const documentPattern = /(^|\/)(readme|contributing)(?:\.(?:md|markdown|rst|txt|adoc))?$/i;

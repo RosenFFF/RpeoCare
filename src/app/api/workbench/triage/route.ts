@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { ensureSameOrigin, errorResponse, jsonResponse, session, smallJson } from '@/server/audit/http';
 import { getProject, updateIssueTriageReview, updateIssueWorkflowStatus } from '@/server/workbench/store';
-import { getItem } from '@/server/github/api';
+import { getRemoteItem } from '@/server/remote/gateway';
 import { analyzeIssue } from '@/server/workbench/triage';
 import { withOperation } from '@/server/workbench/store';
 
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
       if (input.action === 'status') return jsonResponse({ triage: updateIssueWorkflowStatus(owner, project.repoUrl, input.number, input.status, input.note) });
       if (input.action === 'review') return jsonResponse({ triage: updateIssueTriageReview(owner, project.repoUrl, input.number, { category: input.category, priority: input.priority, workflowStatus: input.status, note: input.note }) });
       if (input.action === 'analyze') {
-        const item = await getItem(owner, project.repoUrl, 'issues', input.number, request.signal);
+        const item = await getRemoteItem(owner, project.repoUrl, 'issues', input.number, request.signal);
         return jsonResponse({ triage: await analyzeIssue(owner, project.repoUrl, item, request.signal, input.force === true) });
       }
       const numbers = [...new Set(input.numbers)];
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       const errors: { number: number; message: string }[] = [];
       for (const number of numbers) {
         try {
-          const item = await getItem(owner, project.repoUrl, 'issues', number, request.signal);
+          const item = await getRemoteItem(owner, project.repoUrl, 'issues', number, request.signal);
           triages.push(await analyzeIssue(owner, project.repoUrl, item, request.signal, input.force === true));
         } catch (error) {
           errors.push({ number, message: error instanceof Error ? error.message : '分诊失败。' });

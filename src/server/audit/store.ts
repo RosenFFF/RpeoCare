@@ -8,11 +8,12 @@ import type { RuntimeConnection } from '../../contracts/models';
 
 let database: DatabaseSync | undefined;
 export function db() {
-  if (database) return database;
+  if (database?.isOpen) return database;
   const path = resolve(/* turbopackIgnore: true */ process.env.REPOCARE_DB_PATH || 'data/repocare.sqlite');
   mkdirSync(dirname(path), { recursive: true });
-  database = new DatabaseSync(path);
-  database.exec(`PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
+  const connection = new DatabaseSync(path);
+  try {
+    connection.exec(`PRAGMA busy_timeout = 15000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
     CREATE TABLE IF NOT EXISTS audit_runs (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, status TEXT NOT NULL,
       created_at TEXT NOT NULL, state TEXT NOT NULL
@@ -20,13 +21,17 @@ export function db() {
     CREATE INDEX IF NOT EXISTS audit_owner_created ON audit_runs(owner, created_at);
     CREATE TABLE IF NOT EXISTS audit_worker (id TEXT PRIMARY KEY, owner TEXT NOT NULL, heartbeat INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS audit_run_models (run_id TEXT PRIMARY KEY, encrypted_config TEXT NOT NULL);`);
+  } catch (error) { connection.close(); throw error; }
+  database = connection;
   return database;
 }
 
 function transaction<T>(fn: () => T): T {
-  db().exec('BEGIN IMMEDIATE');
-  try { const result = fn(); db().exec('COMMIT'); return result; }
-  catch (error) { db().exec('ROLLBACK'); throw error; }
+  const connection = db();
+  if (connection.isTransaction) return fn();
+  connection.exec('BEGIN IMMEDIATE');
+  try { const result = fn(); connection.exec('COMMIT'); return result; }
+  catch (error) { if (connection.isTransaction) connection.exec('ROLLBACK'); throw error; }
 }
 
 function decode(row: unknown): AuditRun | undefined {
@@ -52,16 +57,16 @@ function persist(run: AuditRun) {
   return run;
 }
 
-export function updateRun(id: string, change: (run: AuditRun) => void): AuditRun {
+export function updateRun(id: string, change: (run: AuditRun) => void | false): AuditRun {
   return transaction(() => {
     const run = getRun(id);
     if (!run) throw new Error('任务不存在。');
-    change(run);
+    if (change(run) === false) return run;
     return persist(run);
   });
 }
 
-export function createRun(owner: string, repoUrl: string, retryOf?: string, connection?: RuntimeConnection | null, branch?: string): AuditRun {
+export function createRun(owner: string, repoUrl: string, retryOf?: string, connection?: RuntimeConnection | null, branch?: string, prepare?: (runId: string) => void): AuditRun {
   return transaction(() => {
     const active = db().prepare("SELECT COUNT(*) AS n FROM audit_runs WHERE owner = ? AND status IN ('queued', 'running')").get(owner) as { n: number };
     if (active.n >= 2) throw new Error('已有两个待完成任务，请等待完成或取消后再试。');
@@ -85,6 +90,7 @@ export function createRun(owner: string, repoUrl: string, retryOf?: string, conn
       .run(run.id, owner, run.status, now, JSON.stringify(run));
     if (connection) db().prepare('INSERT INTO audit_run_models (run_id, encrypted_config) VALUES (?, ?)')
       .run(run.id, encryptSecret(JSON.stringify(connection), `audit-run:${run.id}`));
+    prepare?.(run.id);
     return run;
   });
 }

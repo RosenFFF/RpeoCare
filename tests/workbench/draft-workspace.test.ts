@@ -1,3 +1,4 @@
+import { publishFileDrafts } from '../../src/server/github/api';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -15,6 +16,27 @@ import { checkPublication } from '../../src/server/workbench/draft-publication';
 import { fileDraft } from '../../src/server/workbench/drafts';
 import { queryDrafts } from '../../src/server/workbench/draft-list';
 import type { Draft } from '../../src/contracts/workbench';
+
+test('eight patch files pin the branch and preserve executable modes; unsafe paths never write', async t => {
+  const source = { type: 'maintenance-patch' as const, taskId: 'task', patchId: 'patch', verified: true, decisionTitle: '所列行为已核验', evidenceSummary: '目标改进 1/1；两版回归通过', issueNumber: 17 };
+  const drafts = Array.from({ length: 8 }, (_, index) => createDraft(owner, { ...input(index === 0 ? 'src/main.ts' : `tests/case${index}.test.ts`), source, branch: 'feature/code', title: 'fix: empty input (src/main.ts)' }));
+  const writes: { url: string; body: any }[] = []; let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    if (!init?.body) reads++;
+    if (url.endsWith('/example/project')) return Response.json({ permissions: { push: true }, default_branch: 'main' });
+    if (url.endsWith('/commits/feature%2Fcode')) return Response.json({ sha, commit: { tree: { sha: 'base-tree' } } });
+    if (url.includes('/git/trees/base-tree?')) return Response.json({ truncated: false, tree: [{ path: 'src/main.ts', mode: '100755' }, { path: 'link', mode: '120000' }, { path: 'submodule', mode: '160000' }] });
+    writes.push({ url, body: JSON.parse(String(init?.body)) });
+    return Response.json(url.endsWith('/pulls') ? { html_url: repoUrl + '/pull/41' } : { sha });
+  });
+  for (const path of ['.env', '.environment', '.netrc', '.docker/config.json', '.git./config', 'src/../secret', '.git/config', 'keys/private-key.json', 'key.pem', 'node_modules/pkg/file', 'src\\bad', 'src/bad\nfile']) await assert.rejects(publishFileDrafts(owner, [{ ...drafts[0], path }]));
+  await assert.rejects(publishFileDrafts(owner, [...drafts, drafts[0]])); assert.equal(reads, 0);
+  for (const path of ['link', 'link/child', 'submodule/child']) await assert.rejects(publishFileDrafts(owner, [{ ...drafts[0], path }]));
+  assert.equal(writes.length, 0); await publishFileDrafts(owner, drafts);
+  const tree = writes.find(row => row.url.endsWith('/git/trees'))!.body.tree; assert.equal(tree.length, 8); assert.equal(tree[0].mode, '100755');
+  const pr = writes.at(-1)!.body; assert.equal(pr.draft, true); assert.equal(pr.base, 'feature/code'); assert.equal(pr.title, 'fix: empty input');
+  for (const text of [sha, 'Refs #17', source.evidenceSummary, source.decisionTitle, '人工审阅']) assert.ok(pr.body.includes(text));
+});
 
 const directory = mkdtempSync(join(tmpdir(), 'repocare-draft-upgrade-'));
 process.env.REPOCARE_DB_PATH = join(directory, 'test.sqlite');
@@ -73,7 +95,8 @@ test('quality checks distinguish static evidence, unknown context and never exec
 });
 test('quality blocks empty, oversize, dangerous schemes and credential patterns without exposing secrets', () => {
   assert.ok(inspectDraft('', '', undefined).some(item => item.level === 'blocker'));
-  assert.ok(inspectDraft('x'.repeat(30001), '', undefined).some(item => item.code === 'size'));
+  assert.ok(!inspectDraft('x'.repeat(120000), '', 'src/main.ts').some(item => item.code === 'size'));
+  assert.ok(inspectDraft('x'.repeat(120001), '', undefined).some(item => item.code === 'size'));
   const content = '[bad](javascript:alert)\n' + 'ghp_' + 'x'.repeat(25);
   const result = inspectDraft(content, '', undefined);
   assert.ok(result.some(item => item.code === 'secret')); assert.ok(result.some(item => item.code === 'unsafe-link'));
@@ -114,6 +137,7 @@ test('multi-file publication uses one tree, one branch, one Draft PR with atomic
     if (body) writes.push({ url: value, body });
     if (value.endsWith('/repos/example/project')) return Response.json({ permissions: { push: true }, default_branch: 'main' });
     if (value.endsWith('/commits/main')) return Response.json({ sha, commit: { tree: { sha: 'tree-sha' } } });
+    if (value.includes('/git/trees/tree-sha?')) return Response.json({ tree: [], truncated: false });
     if (value.endsWith('/pulls')) return Response.json({ html_url: repoUrl + '/pull/99' });
     return Response.json({ sha: 'generated-sha' });
   });

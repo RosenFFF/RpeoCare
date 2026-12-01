@@ -13,5 +13,42 @@ export default tseslint.config(
     // Provider failures are deliberately sanitized rather than retaining secret-bearing causes.
     'preserve-caught-error': 'off',
   } },
-  { files: ['src/server/audit/agent.ts'], rules: { 'no-control-regex': 'off' } },
+  { files: ['src/server/audit/agent.ts', 'src/cli/tui/**/*.ts'], rules: { 'no-control-regex': 'off' } },
+  {
+    files: ['desktop/**/*.{mjs,cjs}', 'bin/**/*.cjs'],
+    languageOptions: {
+      globals: {
+        Buffer: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        clearInterval: 'readonly',
+        clearTimeout: 'readonly',
+        console: 'readonly',
+        fetch: 'readonly',
+        process: 'readonly',
+        setInterval: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'preserve-caught-error': 'off',
+    },
+  },
+  {
+    files: ['desktop/**/*.cjs', 'bin/**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: {
+        __dirname: 'readonly',
+        __filename: 'readonly',
+        exports: 'writable',
+        module: 'writable',
+        require: 'readonly',
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
 );

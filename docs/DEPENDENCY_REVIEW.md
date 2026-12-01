@@ -1,6 +1,10 @@
 # 依赖审计与兼容性核对
 
-## 2026-10-27 补丁升级
+## 当前锁文件基线（Next.js 16.4.6）
+
+当前 `package.json` 与 `package-lock.json` 已统一对齐至安全修补版本基线（其中 `next` 与 `@next/env` 为 `16.4.6`，`react` / `react-dom` 为 `19.3.0`，`zod` 为 `4.6.7`，`nodemailer` 为 `10.2.1`，`concurrently` 为 `10.0.6`）。执行 `npm run check`（ESLint、TypeScript 类型检查、全量单元与集成测试、生产构建）及浏览器端到端回归测试验证通过。
+
+## 2026-10-27 补丁升级记录
 
 复查时`npm audit --omit=dev`报告5个受影响包：next（critical）、undici与zod（high）、nodemailer与ip-address（moderate）。全部在同主版本内升级，未使用`--force`，升级后全部依赖及仅生产依赖的审计均为0项告警。
 

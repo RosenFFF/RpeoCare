@@ -1,14 +1,15 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { ensureSameOrigin, errorResponse, jsonResponse, session, smallJson } from '@/server/audit/http';
-import { getIssueTriage, getProject, listIssueTriages, listPullRequestReviews } from '@/server/workbench/store';
-import { getItem, listItemsPage, updateIssue } from '@/server/github/api';
+import { getIssueTriage, getProject, getRemoteProject, listIssueTriages, listPullRequestReviews } from '@/server/workbench/store';
+import { detectRemoteProvider, getRemoteItem, listRemoteItemsPage, updateRemoteIssue } from '@/server/remote/gateway';
 import { activePolicy } from '@/server/workbench/policy';
 
 export async function GET(request: NextRequest) {
   try {
-    const owner = session(request), project = owner ? getProject(owner) : null;
+    const owner = session(request), project = owner ? getRemoteProject(owner) ?? getProject(owner) : null;
     if (!owner || !project) return errorResponse('请先连接项目。', 404);
+    if (project.repoUrl.startsWith('https://github.com/local-workspace/')) return errorResponse('当前远端协同分区尚未连接 GitHub 或 Gitee 仓库。', 404);
     const policyRevision = activePolicy(owner, project.repoUrl)?.revision;
     const expectedRepo = request.nextUrl.searchParams.get('repoUrl');
     if (expectedRepo && expectedRepo !== project.repoUrl) return errorResponse('项目已切换，请重新读取数据。', 409);
@@ -17,20 +18,21 @@ export async function GET(request: NextRequest) {
     if (!Number.isSafeInteger(page) || page < 1 || page > 100) return errorResponse('页码无效。');
     if (request.nextUrl.searchParams.has('number')) {
       if (!Number.isSafeInteger(number) || number < 1) return errorResponse('编号无效。');
-      const item = await getItem(owner, project.repoUrl, kind, number);
+      const item = await getRemoteItem(owner, project.repoUrl, kind, number, request.signal);
       const triage = kind === 'issues' ? getIssueTriage(owner, project.repoUrl, number) : null;
       return jsonResponse({ item: kind === 'issues' ? { ...item, triage: triage ? { ...triage, policyOutdated: triage.policy?.revision !== policyRevision } : undefined } : item });
     }
     const base = request.nextUrl.searchParams.get('base') || undefined;
     if (base && (base.length > 500 || [...base].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127))) return errorResponse('目标分支名称无效。');
-    const { items, hasNext } = await listItemsPage(owner, project.repoUrl, kind, page, { base, signal: request.signal });
+    const { items, hasNext } = await listRemoteItemsPage(owner, project.repoUrl, kind, page, { base, signal: request.signal });
     const reviews = listPullRequestReviews(owner, project.repoUrl);
     if (kind === 'issues') {
       const triages = new Map(listIssueTriages(owner, project.repoUrl, items.map(item => item.number)).map(triage => [triage.number, triage]));
       const relatedPulls = new Map<number, { number: number; title: string; url: string; headSha: string; analyzedAt: string }[]>();
+      const pullPath = detectRemoteProvider(project.repoUrl) === 'gitee' ? 'pulls' : 'pull';
       for (const review of reviews) for (const issue of review.linkedIssues || []) {
         const related = relatedPulls.get(issue.number) || [];
-        related.push({ number: review.number, title: review.title, url: `${project.repoUrl}/pull/${review.number}`, headSha: review.headSha, analyzedAt: review.analyzedAt });
+        related.push({ number: review.number, title: review.title, url: `${project.repoUrl}/${pullPath}/${review.number}`, headSha: review.headSha, analyzedAt: review.analyzedAt });
         relatedPulls.set(issue.number, related);
       }
       return jsonResponse({ items: items.map(item => ({
@@ -61,7 +63,7 @@ export async function GET(request: NextRequest) {
         },
       };
     }), page, hasNext, repoUrl: project.repoUrl, base });
-  } catch (error) { return errorResponse(error instanceof Error ? error.message : '无法读取 GitHub 数据。'); }
+  } catch (error) { return errorResponse(error instanceof Error ? error.message : '无法读取远端仓库数据。'); }
 }
 
 const updateSchema = z.object({
@@ -74,10 +76,11 @@ const updateSchema = z.object({
 export async function PATCH(request: NextRequest) {
   try {
     ensureSameOrigin(request);
-    const owner = session(request), project = owner ? getProject(owner) : null;
+    const owner = session(request), project = owner ? getRemoteProject(owner) ?? getProject(owner) : null;
     if (!owner || !project) return errorResponse('请先连接项目。', 404);
+    if (project.repoUrl.startsWith('https://github.com/local-workspace/')) return errorResponse('当前远端协同分区尚未连接 GitHub 或 Gitee 仓库。', 404);
     const input = updateSchema.parse(await smallJson(request, 40_000));
-    return jsonResponse({ item: await updateIssue(owner, project.repoUrl, input.number, input, request.signal) });
+    return jsonResponse({ item: await updateRemoteIssue(owner, project.repoUrl, input.number, input, request.signal) });
   } catch (error) {
     return errorResponse(error instanceof Error ? error.message : 'Issue 更新失败。');
   }

@@ -1,6 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { docChapters, docHref } from '../../src/features/product-docs/catalog';
 
+test('home shortcuts open the connection instructions and the architecture controls', async ({ page }) => {
+  for (const [label, heading] of [['连接项目', '第 1 步：连接项目'], ['3D 架构图', '查看 3D 架构图']]) {
+    await page.goto('/docs');
+    await page.getByRole('link', { name: label, exact: true }).click();
+    const target = page.locator('h2').filter({ hasText: heading });
+    await expect(target).toBeInViewport();
+    expect(await target.getAttribute('id')).toEqual(decodeURIComponent(new URL(page.url()).hash.slice(1)));
+  }
+  const index = await (await page.request.get('/docs/search-index')).json();
+  expect(index).toContainEqual(expect.objectContaining({ chapter: '代码开发辅助', heading: '查看 3D 架构图', text: expect.stringContaining('复位视角') }));
+});
+
 test('manual search finds sections and supports keyboard navigation and dismissal', async ({ page }) => {
   await page.goto('/docs');
   const trigger = page.getByRole('button', { name: /搜索文档…/ });
@@ -40,6 +52,11 @@ test('manual chapters and contents work without client JavaScript', async ({ bro
   await expect(page).toHaveURL(/\/docs\/quickstart$/);
   const missing = await page.goto('http://127.0.0.1:3100/docs/nonexistent-chapter');
   expect(missing?.status()).toBe(404);
+  const source = await page.request.get('/docs/source/evidence');
+  expect(source.status()).toBe(200);
+  expect(source.headers()['content-type']).toMatch(/^text\/plain/);
+  expect(await source.text()).toContain('如何复核验证案例');
+  expect((await page.request.get('/docs/source/nonexistent-chapter')).status()).toBe(404);
   await context.close();
 });
 

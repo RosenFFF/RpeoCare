@@ -67,7 +67,7 @@ test('empty notifications have no unread dot and guide links directly to the man
   await expect(page.getByRole('heading', { name: 'RepoCare 使用手册', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('/settings?section=plugins&returnTo=https%3A%2F%2Fexample.com');
-  await expect(page.getByRole('heading', { name: '已集成的维护能力' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '← 返回原任务' })).toHaveCount(0);
-  await expect(page.locator('.sv-plugin-list').getByRole('switch')).toHaveCount(0);
+  await expect(page).toHaveURL(url => url.searchParams.get('section') === 'workspace');
+  await expect(page.getByRole('heading', { name: '界面与双语偏好', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '← 返回原任务', exact: true })).toHaveCount(0);
 });

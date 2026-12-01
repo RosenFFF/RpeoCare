@@ -1,3 +1,4 @@
+import { cachedSchema } from '../audit/schema';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../audit/store';
@@ -14,18 +15,17 @@ const inputSchema = z.object({
   contextWindow: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional().default(null), maxTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional().default(null),
 }).strict().refine(value => value.maxTokens === null || value.contextWindow === null || value.maxTokens <= value.contextWindow, { message: '最大输出不能大于上下文长度。' });
 type Row = { id: string; owner: string; state: string; secret: string };
-function database() {
-  const database = db();
+const database = cachedSchema(db, database => {
   database.exec(`CREATE TABLE IF NOT EXISTS model_connections (id TEXT PRIMARY KEY, owner TEXT NOT NULL, state TEXT NOT NULL, secret TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS model_connection_owner ON model_connections(owner);
     CREATE TABLE IF NOT EXISTS model_defaults (owner TEXT PRIMARY KEY, connection_id TEXT);`);
-  return database;
-}
+});
 function transaction<T>(fn: () => T): T {
   const connection = database();
+  if (connection.isTransaction) return fn();
   connection.exec('BEGIN IMMEDIATE');
   try { const result = fn(); connection.exec('COMMIT'); return result; }
-  catch (error) { connection.exec('ROLLBACK'); throw error; }
+  catch (error) { if (connection.isTransaction) connection.exec('ROLLBACK'); throw error; }
 }
 function row(owner: string, id: string): Row | undefined {
   return database().prepare('SELECT * FROM model_connections WHERE owner = ? AND id = ?').get(owner, id) as Row | undefined;
@@ -63,8 +63,7 @@ export function saveConnection(owner: string, value: unknown, id?: string, expec
     const matching = peers.find(item => sameModelTarget(item, input));
     const nameChanged = !old || connectionName(old.name) !== connectionName(input.name);
     if (nameChanged && peers.some(item => connectionName(item.name) === connectionName(input.name))) throw new Error('已有同名连接，请编辑已有项或使用清晰不同的连接名称。');
-    // Legacy duplicate entries may still be repaired in place; never silently
-    // merge, delete, switch defaults or compare decrypted API keys.
+    // 旧版重复配置可原位修复，不自动合并、删除、切换默认项或比较明文密钥。
     if (matching && (!old || !sameModelTarget(old, input)) && !options.allowDuplicate) throw new Error('相同接口、协议和模型已配置，请编辑已有连接；不同账户请使用不同名称并明确确认另建。');
     if (!id && listSettings(owner).connections.length >= 10) throw new Error('最多保存 10 个模型连接。');
     const connectionId = id || randomUUID();

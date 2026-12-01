@@ -1,8 +1,10 @@
-import { ownsTask, resumeInterrupted } from './queue';
+import { hasOtherWorker, ownsTask } from './queue';
+import { withGiteeOwner } from '../gitee/connection';
 import { withGithubOwner } from '../github/connection';
+import { parseRemoteRepositoryUrl } from '../remote/url';
 import { getSnapshot, saveSnapshot } from '../workbench/store';
 import { getRepository, collectRepository } from './github';
-import { runRules } from './rules';
+import { runRules, snapshotUrl } from './rules';
 import { analyzeWithAgent } from './agent';
 import { getRun, getRunConnection, updateRun, runOwner } from './store';
 import { isTerminal, type AuditNode, type AuditReport, type CheckResult, type NodeId } from '../../contracts/audit';
@@ -14,12 +16,12 @@ export async function executeRun(id: string, shutdown?: AbortSignal, worker?: st
   if (shutdown?.aborted) controller.abort();
   const deadline = setTimeout(() => controller.abort(new Error('体检超时，请稍后重新体检。')), 240_000);
   const cancellationPoll = setInterval(() => {
-    if (getRun(id)?.cancelRequested) controller.abort();
+    try { if (getRun(id)?.cancelRequested) controller.abort(); } catch { controller.abort(); }
   }, 250);
   let current: NodeId = 'repository';
   const guard = () => {
     controller.signal.throwIfAborted();
-    if (worker && !ownsTask(worker, id)) throw new Error('任务已由其他执行服务接管。');
+    if (worker && !ownsTask(worker, id)) throw new Error('任务租约已失效或已由其他执行服务接管。');
     const run = getRun(id);
     if (!run || run.cancelRequested || isTerminal(run.status)) throw new Error('任务已停止。');
   };
@@ -37,22 +39,24 @@ export async function executeRun(id: string, shutdown?: AbortSignal, worker?: st
   const done = (nodeId: NodeId, message: string) => node(nodeId, { status: 'succeeded', message, finishedAt: new Date().toISOString() });
   try {
     guard();
-    start('repository', '正在读取公开仓库信息与默认分支');
+    start('repository', '正在确认源码版本与分支');
     const owner = runOwner(id)!;
+    const run = getRun(id)!;
     const checkpoint = getSnapshot(id);
-    const repository = checkpoint?.repository || await withGithubOwner(owner, () => getRepository(getRun(id)!.repoUrl, controller.signal, getRun(id)!.branch));
+    const withOwner = !checkpoint && parseRemoteRepositoryUrl(run.repoUrl.trim()).provider === 'gitee' ? withGiteeOwner : withGithubOwner;
+    const repository = checkpoint?.repository ?? await withOwner(owner, () => getRepository(run.repoUrl, controller.signal, run.branch));
     guard();
     updateRun(id, run => { if (!isTerminal(run.status)) run.repository = repository; });
     done('repository', `已锁定 ${repository.fullName} · ${repository.sha.slice(0, 7)}`);
 
     start('collect', '正在读取目录和维护相关文件');
-    const snapshot = checkpoint || await withGithubOwner(owner, () => collectRepository(repository, controller.signal, (message, completed, total) => {
+    const snapshot = checkpoint ?? await withOwner(owner, () => collectRepository(repository, controller.signal, (message, completed, total) => {
       node('collect', { message, completed, total });
     }));
     saveSnapshot(id, snapshot);
     node('collect', { evidence: snapshot.contents.map(file => ({
       path: file.path, note: file.error || (file.truncated ? '已截取部分内容' : '已读取'),
-      url: `${repository.url}/blob/${repository.sha}/${file.path.split('/').map(encodeURIComponent).join('/')}`,
+      url: snapshotUrl(snapshot, file.path),
     })) });
     done('collect', `已读取 ${snapshot.contents.filter(file => !file.error).length} 份文件，目录包含 ${snapshot.files.length} 个文件`);
 
@@ -107,15 +111,20 @@ export async function executeRun(id: string, shutdown?: AbortSignal, worker?: st
       run.status = 'completed';
     });
   } catch (error) {
-    if (worker && !ownsTask(worker, id)) return;
     const run = getRun(id);
-    if (shutdown?.aborted && run?.status === 'running') { resumeInterrupted(id); return; }
     if (run && !isTerminal(run.status)) {
       const message = shutdown?.aborted ? '后台执行已停止。已有记录已保留，可重新体检。'
         : controller.signal.aborted ? '体检超时或执行已中断，请重新体检。'
         : error instanceof Error ? error.message : '体检未能完成，请重试。';
       updateRun(id, state => {
-        if (isTerminal(state.status)) return;
+        if (isTerminal(state.status) || (worker && (state.status !== 'running' || hasOtherWorker(worker, id)))) return false;
+        if (shutdown?.aborted && state.status === 'running') {
+          state.status = 'queued'; state.error = undefined;
+          for (const item of state.nodes) if (item.status === 'running') {
+            item.status = 'pending'; item.message = '等待恢复执行';
+          }
+          return;
+        }
         state.status = 'failed'; state.error = message;
         state.nodes.forEach(item => {
           if (item.id === current && item.status === 'running') {

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ClipboardCheck, FlaskConical, ShieldAlert } from 'lucide-react';
 import type { AgentArtifact, AgentWorkspaceData, MaintenanceTask } from '@/contracts/agent';
 import type { ReproductionJob } from '@/contracts/workbench';
-import { planPrerequisites, preflightReadiness, reportPrerequisites, requiresPythonPreflight } from '@/shared/lib/execution-readiness';
+import { isNodeVerificationPlan, planPrerequisites, preflightReadiness, reportPrerequisites, requiresPythonPreflight } from '@/shared/lib/execution-readiness';
 import './maintenance-readiness.css';
 
 type Action = (body: unknown) => Promise<boolean>;
@@ -42,8 +42,9 @@ export function ExecutionReadiness({ task, artifact, job, data, disabled, action
   const scopes = [...(job.plan.scopeLimitations || []), ...prerequisites.scope.map(entry => `${entry.text}（人工复核：${entry.reason}）`)];
   const report = state.check?.preflight;
   const supported = requiresPythonPreflight(job.plan);
+  const nodePlan = !supported && isNodeVerificationPlan(job.plan);
   return <section className={`ma-readiness is-${state.state}`} aria-label="执行准备情况">
-    <header><FlaskConical size={17} aria-hidden="true" /><strong>{supported ? state.label : '此类计划暂不提供Python环境预检'}</strong></header>
+    <header><FlaskConical size={17} aria-hidden="true" /><strong>{supported ? state.label : nodePlan ? 'Node.js / TypeScript 隔离验证计划（执行期自动锁定依赖与运行时指纹）' : '此类计划暂不提供静态环境预检'}</strong></header>
     <div className="ma-readiness-counts"><span><strong>{prerequisites.blockers.length}</strong> 项执行前置条件</span><span><strong>{scopes.length}</strong> 项范围限制</span><span>执行前仍需人工确认</span></div>
     {prerequisites.blockers.length > 0 && <div className="ma-readiness-blockers"><h5><ShieldAlert size={14} aria-hidden="true" />需要先解决</h5><ul>{prerequisites.blockers.map((text, index) => <li key={index}>{text}</li>)}</ul></div>}
     {scopes.length > 0 && <details><summary>本次结论不覆盖的范围</summary><ul>{scopes.map((text, index) => <li key={index}>{text}</li>)}</ul></details>}

@@ -1,0 +1,130 @@
+.sbtd-root {
+  container: sandbox-summary / inline-size;
+  min-width: 0;
+  padding-block: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.sbtd-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sbtd-metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-inline: 16px;
+}
+
+.sbtd-metric-item:first-child {
+  padding-inline-start: 0;
+}
+
+.sbtd-metric-item + .sbtd-metric-item {
+  border-inline-start: 1px solid var(--line);
+}
+
+.sbtd-metric-label {
+  color: var(--muted);
+}
+
+.sbtd-metric-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.sbtd-metric-value small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.sbtd-bottom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-top: 12px;
+}
+
+.sbtd-symbols-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sbtd-symbols-title {
+  color: var(--muted);
+}
+
+.sbtd-symbol {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  font-family: var(--font-mono, monospace);
+}
+
+.sbtd-symbol em {
+  flex: none;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.sbtd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sbtd-actions .button {
+  font-size: 13px;
+  box-shadow: none;
+}
+
+@container sandbox-summary (max-width: 32rem) {
+  .sbtd-metrics-grid {
+    grid-template-columns: 1fr;
+    padding-bottom: 0;
+  }
+
+  .sbtd-metric-item {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 8px 0;
+  }
+
+  .sbtd-metric-item + .sbtd-metric-item {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .sbtd-metric-value {
+    font-size: 18px;
+  }
+}

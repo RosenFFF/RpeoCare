@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { db } from '../../src/server/audit/store';
 import { accountSession, authDb, hash } from '../../src/server/github/connection';
+import { randomUUID } from 'node:crypto';
+import { emailDb, login, passwordHash } from '../../src/server/auth/email';
+import { createDraft, getDraft, getProject, saveProject } from '../../src/server/workbench/store';
+import { saveConnection, listSettings } from '../../src/server/models/store';
 import { GET as begin } from '../../src/app/api/auth/github/route';
 import { GET as callback } from '../../src/app/api/auth/github/callback/route';
 
@@ -80,4 +84,24 @@ test('wrong or duplicate issuer is rejected before token exchange without leakin
     assert.ok(!body.includes(state)); assert.ok(!body.includes('mock-sensitive-code')); assert.ok(!body.includes('test-secret'));
   }
   assert.equal(exchanges, 0);
+});
+
+test('邮箱账户首次绑定 GitHub 后仍能读取原项目、模型和草稿', async t => {
+  const owner = randomUUID(), email = 'bind@example.com', password = 'test-email-password';
+  emailDb().prepare('INSERT INTO email_accounts VALUES (?, ?, ?, ?, 1)').run(email, owner, '维护者', await passwordHash(password));
+  const token = await login(email, password);
+  const project = { repoUrl: 'https://github.com/example/project', fullName: 'example/project' };
+  saveProject(owner, project);
+  saveConnection(owner, { name: '原模型', provider: 'custom', protocol: 'openai-completions', baseUrl: 'https://model.example/v1', modelId: 'mock', keyAction: 'replace', apiKey: 'mock' });
+  const draft = createDraft(owner, { kind: 'file', repoUrl: project.repoUrl, baseSha: 'a'.repeat(40), path: 'README.md', title: '草稿', before: '', content: '保留内容' });
+  const start = await begin(new NextRequest('http://127.0.0.1:3000/api/auth/github', { headers: { cookie: 'repocare_login=' + token } }));
+  const state = new URL(start.headers.get('location')!).searchParams.get('state')!;
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => String(input) === 'https://github.com/login/oauth/access_token'
+    ? Response.json({ access_token: 'mock-bind-token', token_type: 'bearer', scope: 'read:user' }) : Response.json({ id: 9988, login: 'linked' }));
+  const result = await callback(new NextRequest('http://127.0.0.1:3000/api/auth/github/callback?code=mock&state=' + state, { headers: { cookie: 'repocare_login=' + token + '; repocare_oauth_state=' + state } }));
+  const linked = accountSession(result.cookies.get('repocare_login')?.value);
+  assert.equal(result.status, 307); assert.equal(linked, owner);
+  assert.equal(getProject(linked!)?.fullName, project.fullName);
+  assert.equal(listSettings(linked!).connections[0].name, '原模型');
+  assert.equal(getDraft(linked!, draft.id).content, '保留内容');
 });

@@ -4,8 +4,55 @@ import type { PrerequisiteReview } from '@/contracts/execution-readiness';
 import type { ReproductionJob } from '@/contracts/workbench';
 import { planPrerequisites, reportPrerequisites, reportReviewKey, requiresPythonPreflight } from '@/shared/lib/execution-readiness';
 import { getTask } from './store';
-import { getReproductionJob, updateReproductionJob, workbenchDb } from '../workbench/store';
+import { getReproductionJob, updateReproductionJob, queueReproductionJob, workbenchTransaction, workbenchDb } from '../workbench/store';
+import { getBranchCommit, getItem, getPullRequestReviewContext } from '../github/api';
+import { verificationHash, verificationSourceFingerprint, verificationSourceMatches } from '../workbench/maintenance-verification';
+import type { MaintenanceTask } from '@/contracts/agent';
 import { activePolicy } from '../workbench/policy';
+
+type Confirmation = { action: 'confirm'; jobId: string; review?: { fingerprint: string; requirementIds: string[] }; readinessReview?: { preflightId: string; confirmed: boolean; prerequisiteReviewedAt?: string } }
+  | ({ action: 'confirm-pair'; requirementIds: string[]; environmentConfirmed?: boolean } & Proposal);
+
+export async function confirmExecution(owner: string, task: MaintenanceTask, input: Confirmation, signal: AbortSignal) {
+  const readJobs = () => input.action === 'confirm-pair' ? currentPair(owner, task.id, input) : [getReproductionJob(owner, input.jobId)];
+  const jobs = readJobs();
+  const reviews = jobs.map(job => input.action === 'confirm' ? input.readinessReview : { confirmed: input.environmentConfirmed === true, preflightId: job.preflightJobId || '', prerequisiteReviewedAt: job.prerequisiteReviews?.at(-1)?.reviewedAt });
+  const validate = (latest: MaintenanceTask, job: ReproductionJob, index: number) => {
+    if (['cancelled', 'running', 'queued'].includes(latest.status) || job.status !== 'awaiting-confirmation' || !latest.artifacts.some(artifact => !artifact.superseded && artifact.jobIds?.includes(job.id)) || job.agentTaskId !== latest.id) throw new Error('调查或执行方案已变化，请重新审阅。');
+    if (job.repoUrl !== latest.repoUrl || job.commitSha !== (job.verification?.baseSha || latest.commitSha) || job.sourceUpdatedAt !== latest.sourceUpdatedAt || job.verification?.headSha && job.verification.headSha !== latest.commitSha) throw new Error('任务版本不一致，请新建调查。');
+    if (planPrerequisites(job).blockers.length || reportPrerequisites(latest).blockers.length) throw new Error('计划仍有缺失信息，请补充后新建方案。');
+    if (job.purpose === 'agent-verification' && !job.verification) throw new Error('历史方案缺少对照记录。');
+    if (job.verification && (verificationHash(job.plan) !== (job.verificationRole === 'baseline' ? job.verification.planHash : job.verification.patchedPlanHash) || (activePolicy(owner, latest.repoUrl)?.revision || 0) !== job.verification.policyRevision)) throw new Error('计划或规则已变化，请重新准备。');
+    if (requiresPythonPreflight(job.plan)) assertEnvironmentPreflight(owner, job, reviews[index]);
+  };
+  jobs.forEach((job, index) => validate(task, job, index));
+  const item = task.kind === 'pr' ? (await getPullRequestReviewContext(owner, task.repoUrl, task.number!, signal)).item : await getItem(owner, task.repoUrl, 'issues', task.number!, signal);
+  const head = task.kind === 'pr' ? item.headSha : (await getBranchCommit(owner, task.repoUrl, task.branch, signal)).sha;
+  const changed = item.updatedAt !== task.sourceUpdatedAt;
+  return workbenchTransaction(() => {
+    const latest = getTask(owner, task.id);
+    if (!latest || head !== latest.commitSha || latest.branch !== task.branch || latest.updatedAt !== task.updatedAt) throw new Error('分支或调查已更新，请重新审阅。');
+    const row = workbenchDb().prepare('SELECT internal FROM maintenance_tasks WHERE owner=? AND id=?').get(owner, task.id);
+    const snapshot = row && JSON.parse(String(row.internal)).cache?.item;
+    const pinned = snapshot ? JSON.parse(snapshot) : undefined;
+    const current = readJobs();
+    current.forEach((job, index) => {
+      validate(latest, job, index);
+      if (job.verification) {
+        if (!verificationSourceMatches(item, job.verification, pinned) || task.kind === 'pr' && item.baseSha !== job.verification.baseSha) throw new Error('分支或Issue已更新，请基于最新版本新建任务。');
+      } else if (pinned ? verificationSourceFingerprint(pinned) !== verificationSourceFingerprint(item) : changed) {
+        throw new Error('Issue已更新，请重新审阅。');
+      }
+    });
+    const queued = current.map(job => queueReproductionJob(owner, job.id, latest.repoUrl, undefined, input.action === 'confirm' ? input.review : input));
+    if (changed) {
+      latest.updatedAt = new Date().toISOString();
+      latest.events = [...latest.events, { at: latest.updatedAt, message: '检测到讨论区有新评论，固定提交与引用需求原文未变化，继续按已审阅计划执行。' }].slice(-120);
+      workbenchDb().prepare('UPDATE maintenance_tasks SET state=? WHERE owner=? AND id=?').run(JSON.stringify(latest), owner, latest.id);
+    }
+    return input.action === 'confirm' ? { job: queued[0] } : { jobs: queued };
+  });
+}
 
 export const readinessHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const scopeEntry = z.object({ index: z.number().int().min(0).max(19), reason: z.string().trim().min(8).max(500) }).strict();
@@ -49,25 +96,50 @@ export function reviewPrerequisites(owner: string, taskId: string, value: unknow
   } catch (error) { database.exec('ROLLBACK'); throw error; }
 }
 
-export function requestEnvironmentPreflight(owner: string, taskId: string, input: { artifactId: string; fingerprint: string; jobId: string }) {
-  const database = workbenchDb(); database.exec('BEGIN IMMEDIATE');
+type Proposal = { artifactId: string; fingerprint: string };
+function currentPair(owner: string, taskId: string, input: Proposal) {
+  const { artifact, jobs } = currentProposal(owner, taskId, input.artifactId, input.fingerprint);
+  const context = artifact.verification;
+  if (!context || jobs.length !== 2 || !['baseline', 'patched'].every(role => jobs.some(job => job.verificationRole === role)) || jobs.some(job => job.status !== 'awaiting-confirmation' || job.verification?.pairId !== context.pairId || job.verification?.fingerprint !== input.fingerprint)) throw new Error('双版计划不完整或不再等待确认。');
+  return jobs;
+}
+
+function reusablePreflight(owner: string, source: ReproductionJob, existing: ReproductionJob) {
   try {
-    const { task, jobs } = currentProposal(owner, taskId, input.artifactId, input.fingerprint), source = jobs.find(job => job.id === input.jobId);
-    if (!source || source.status !== 'awaiting-confirmation' || !requiresPythonPreflight(source.plan)) throw new Error('当前预检仅支持当前方案的Python测试计划。');
-    if (source.preflightJobId) {
-      const existing = getReproductionJob(owner, source.preflightJobId);
-      if (['queued', 'running'].includes(existing.status)) { database.exec('COMMIT'); return existing; }
-    }
-    const count = database.prepare("SELECT count(*) AS n FROM reproduction_jobs WHERE owner=? AND repo_url=? AND status IN ('queued','running')").get(owner, task.repoUrl) as { n: number };
-    if (count.n >= 2) throw new Error('当前项目已有两个执行或预检任务，请稍后重试。');
-    const now = new Date().toISOString();
-    const job: ReproductionJob = { id: randomUUID(), repoUrl: source.repoUrl, branch: source.branch, commitSha: source.commitSha, issueNumber: source.issueNumber, sourceUpdatedAt: source.sourceUpdatedAt,
-      agentTaskId: task.id, purpose: 'environment-preflight', preflightForJobId: source.id, plan: source.plan, status: 'queued', phase: 'source',
-      progress: '等待固定Runner检查环境；不安装依赖、不运行项目代码。', totalAttempts: 1, totalSteps: 0, attempts: 0, successfulAttempts: 0, attemptHistory: [], artifacts: [], createdAt: now, updatedAt: now };
-    database.prepare('INSERT INTO reproduction_jobs VALUES (?,?,?,?,?,?,?,?)').run(job.id, owner, job.repoUrl, job.issueNumber, job.status, JSON.stringify(job), now, now);
-    updateReproductionJob(owner, source.id, { preflightJobId: job.id });
-    database.exec('COMMIT'); return job;
-  } catch (error) { database.exec('ROLLBACK'); throw error; }
+    assertEnvironmentPreflight(owner, source, { preflightId: existing.id, confirmed: true, prerequisiteReviewedAt: source.prerequisiteReviews?.at(-1)?.reviewedAt });
+    return true;
+  } catch { return false; }
+}
+
+function enqueuePreflight(owner: string, source: ReproductionJob, reuseReady = false) {
+  const database = workbenchDb();
+  if (source.status !== 'awaiting-confirmation' || !requiresPythonPreflight(source.plan)) throw new Error('当前预检仅支持当前方案的Python测试计划。');
+  if (source.preflightJobId) {
+    const existing = getReproductionJob(owner, source.preflightJobId);
+    if (['queued', 'running'].includes(existing.status)) return existing;
+    if (reuseReady && reusablePreflight(owner, source, existing)) return existing;
+  }
+  const count = database.prepare("SELECT count(*) AS n FROM reproduction_jobs WHERE owner=? AND repo_url=? AND status IN ('queued','running')").get(owner, source.repoUrl) as { n: number };
+  if (count.n >= 2) throw new Error('当前项目已有两个执行或预检任务，请稍后重试。');
+  const now = new Date().toISOString();
+  const job: ReproductionJob = { id: randomUUID(), repoUrl: source.repoUrl, branch: source.branch, commitSha: source.commitSha, issueNumber: source.issueNumber, sourceUpdatedAt: source.sourceUpdatedAt,
+    agentTaskId: source.agentTaskId, purpose: 'environment-preflight', preflightForJobId: source.id, plan: source.plan, status: 'queued', phase: 'source',
+    progress: '等待固定Runner检查环境；不安装依赖、不运行项目代码。', totalAttempts: 1, totalSteps: 0, attempts: 0, successfulAttempts: 0, attemptHistory: [], artifacts: [], createdAt: now, updatedAt: now };
+  database.prepare('INSERT INTO reproduction_jobs VALUES (?,?,?,?,?,?,?,?)').run(job.id, owner, job.repoUrl, job.issueNumber, job.status, JSON.stringify(job), now, now);
+  updateReproductionJob(owner, source.id, { preflightJobId: job.id });
+  return job;
+}
+
+export function requestEnvironmentPreflight(owner: string, taskId: string, input: Proposal & { jobId: string }) {
+  return workbenchTransaction(() => {
+    const source = currentProposal(owner, taskId, input.artifactId, input.fingerprint).jobs.find(job => job.id === input.jobId);
+    if (!source) throw new Error('预检计划不属于当前方案。');
+    return enqueuePreflight(owner, source);
+  });
+}
+
+export function requestPairEnvironmentPreflight(owner: string, taskId: string, input: Proposal) {
+  return workbenchTransaction(() => ({ jobs: currentPair(owner, taskId, input).map(job => enqueuePreflight(owner, job, true)) }));
 }
 
 export function assertEnvironmentPreflight(owner: string, job: ReproductionJob, review?: { preflightId: string; confirmed: boolean; prerequisiteReviewedAt?: string }) {

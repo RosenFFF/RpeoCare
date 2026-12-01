@@ -1,0 +1,267 @@
+/* ==========================================================================
+   RepoCare Desktop 全局跨路由窗口适配与原生返回导航样式
+   仅在 Electron 桌面端（:root[data-desktop="true"]）激活，对 Web 浏览器零侵入
+   ========================================================================== */
+
+:root[data-desktop="true"] {
+  --titlebar-safe-right: 138px;
+  --desktop-titlebar-height: env(titlebar-area-height, 48px);
+}
+
+/* 横贯窗口上沿的常驻原生拖拽热区带（14px 高，自动避让右上角系统最小化/最大化/关闭按钮） */
+.rc-desktop-top-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: var(--titlebar-safe-right, 138px);
+  height: 14px;
+  z-index: 88;
+  -webkit-app-region: drag;
+}
+
+:root[data-desktop="true"][data-platform="darwin"],
+:root[data-desktop="true"][data-platform="linux"],
+:root[data-desktop="true"][data-fullscreen="true"] {
+  --titlebar-safe-right: 0px;
+}
+
+:root[data-desktop="true"][data-platform="linux"] .rc-desktop-top-drag,
+:root[data-desktop="true"][data-fullscreen="true"] .rc-desktop-top-drag {
+  display: none;
+}
+
+:root[data-desktop="true"][data-platform="linux"] {
+  --desktop-titlebar-height: 0px;
+}
+
+/* hiddenInset 将 macOS 窗口按钮放在内容区左上角。 */
+:root[data-desktop="true"][data-platform="darwin"] {
+  --desktop-titlebar-height: env(titlebar-area-height, 38px);
+  --desktop-controls-left: env(titlebar-area-x, 80px);
+}
+
+:root[data-desktop="true"][data-platform="darwin"] .desk-nav-cluster.is-standalone {
+  margin-left: var(--desktop-controls-left);
+}
+
+:root[data-desktop="true"][data-platform="darwin"] .sidebar {
+  padding-top: var(--desktop-titlebar-height);
+}
+
+@media (max-width: 760px) {
+  :root[data-desktop="true"][data-platform="darwin"] .topbar {
+    padding-left: var(--desktop-controls-left);
+  }
+}
+
+/* 桌面端原生历史导航胶囊组 */
+.desk-nav-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+
+.desk-nav-cluster.is-standalone {
+  padding-right: 10px;
+  margin-right: 4px;
+  border-right: 1px solid var(--line);
+}
+
+.desk-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 580;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    var(--button-press-transition);
+}
+
+.desk-nav-btn.has-label {
+  height: 34px;
+  padding: 0 11px 0 9px;
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface-subtle) 65%, var(--surface));
+}
+
+.desk-nav-btn:hover:not(:disabled) {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+}
+
+.desk-nav-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.desk-nav-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.desk-nav-btn:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   1. 使用手册页（/docs & /docs/[slug]）桌面原生窗口融合与右侧避让
+   -------------------------------------------------------------------------- */
+:root[data-desktop="true"] .product-docs {
+  --pd-header: 56px;
+}
+
+:root[data-desktop="true"] .pd-header {
+  -webkit-app-region: drag;
+}
+
+:root[data-desktop="true"] .pd-header-inner {
+  max-width: none;
+  padding-left: 18px;
+  padding-right: calc(18px + var(--titlebar-safe-right));
+  gap: 14px;
+}
+
+:root[data-desktop="true"] .pd-header :is(a, button, input, .desk-nav-cluster) {
+  -webkit-app-region: no-drag;
+}
+
+/* --------------------------------------------------------------------------
+   2. 验证案例与跨生态基准页（/evidence）吸顶拖拽与右侧避让
+   -------------------------------------------------------------------------- */
+:root[data-desktop="true"] .ev-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  width: 100%;
+  max-width: none;
+  min-height: 56px;
+  padding-left: clamp(18px, 3vw, 36px);
+  padding-right: calc(18px + var(--titlebar-safe-right));
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(1.3) blur(10px);
+  -webkit-app-region: drag;
+}
+
+:root[data-desktop="true"] .ev-bar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-desktop="true"] .ev-bar :is(a, button, nav, .desk-nav-cluster) {
+  -webkit-app-region: no-drag;
+}
+
+/* --------------------------------------------------------------------------
+   3. 品牌首页与登录页（/）桌面原生拖拽与右侧避让
+   -------------------------------------------------------------------------- */
+:root[data-desktop="true"] .entry-page {
+  padding-inline: clamp(20px, 4vw, 56px);
+}
+
+:root[data-desktop="true"] .entry-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 64px;
+  max-width: none;
+  padding-right: var(--titlebar-safe-right);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-app-region: drag;
+}
+
+:root[data-desktop="true"] .entry-header-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-desktop="true"] .entry-header :is(a, button, nav, .entry-header-actions, .desk-nav-cluster) {
+  -webkit-app-region: no-drag;
+}
+
+/* --------------------------------------------------------------------------
+   4. 项目连接页（/projects）与极简账户页（/account）桌面原生避让
+   -------------------------------------------------------------------------- */
+:root[data-desktop="true"] .projects-page {
+  max-width: none;
+  padding-top: 0;
+}
+
+:root[data-desktop="true"] .projects-header {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  min-height: 56px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-right: var(--titlebar-safe-right);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-app-region: drag;
+}
+
+:root[data-desktop="true"] .projects-header-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-desktop="true"] .projects-header :is(a, button, .desk-nav-cluster) {
+  -webkit-app-region: no-drag;
+}
+
+:root[data-desktop="true"] .account-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  padding-right: calc(20px + var(--titlebar-safe-right));
+  -webkit-app-region: drag;
+}
+
+:root[data-desktop="true"] .account-topbar :is(a, button, nav, .desk-nav-cluster) {
+  -webkit-app-region: no-drag;
+}
+
+.desk-minimal-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 calc(16px + var(--titlebar-safe-right)) 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-app-region: drag;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-nav-btn {
+    transition: none;
+  }
+
+  .desk-nav-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -3,11 +3,17 @@ services:
     build: .
     restart: unless-stopped
     ports: ["127.0.0.1:3000:3000"]
-    env_file: .env.local
+    env_file:
+      - path: .env.local
+        required: false
     environment:
       REPOCARE_DB_PATH: /app/data/repocare.sqlite
-      REPOCARE_REQUIRE_LOGIN: 'true'
+      REPOCARE_REQUIRE_LOGIN: ${REPOCARE_REQUIRE_LOGIN:-true}
     volumes: ["repocare-data:/app/data"]
+    depends_on:
+      - worker
+      - agent-worker
+      - repro-worker
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -17,7 +23,9 @@ services:
     build: .
     command: ["npm", "run", "worker"]
     restart: unless-stopped
-    env_file: .env.local
+    env_file:
+      - path: .env.local
+        required: false
     environment:
       REPOCARE_DB_PATH: /app/data/repocare.sqlite
     volumes: ["repocare-data:/app/data"]
@@ -25,9 +33,22 @@ services:
     build: .
     command: ["npm", "run", "agent-worker"]
     restart: unless-stopped
-    env_file: .env.local
+    env_file:
+      - path: .env.local
+        required: false
     environment:
       REPOCARE_DB_PATH: /app/data/repocare.sqlite
+    volumes: ["repocare-data:/app/data"]
+  repro-worker:
+    build: .
+    command: ["npm", "run", "repro-worker"]
+    restart: unless-stopped
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      REPOCARE_DB_PATH: /app/data/repocare.sqlite
+      REPOCARE_REPRO_ENABLED: ${REPOCARE_REPRO_ENABLED:-false}
     volumes: ["repocare-data:/app/data"]
 volumes:
   repocare-data:

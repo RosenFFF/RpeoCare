@@ -1,9 +1,16 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AssistantMessage } from '@mariozechner/pi-ai';
+import { appendBounded, classifyFailure } from '../../reproduction/output-utils.mjs';
+import { dependencyFingerprint } from '../../reproduction/environment-utils.mjs';
+import { assertReadableSource, RepositoryReader } from '../../src/server/agent/repository';
+import { preparePatchFiles } from '../../src/server/agent/patch';
+import { maintenanceTools } from '../../src/server/agent/tools';
+import type { ClaimedTask } from '../../src/server/agent/store';
 import { db } from '../../src/server/audit/store';
 import { saveConnection } from '../../src/server/models/store';
 import { recentModelFailures } from '../../src/server/models/request-diagnostics';
@@ -77,9 +84,9 @@ for (const lateFollowUp of [false, true]) test(`tool pipeline settles without du
   } finally { sdk.registerApiProvider(original); }
 });
 
-test('final report remains callable within request and tool limits', async () => {
-  const owner = 'report-budget';
-  saveConnection(owner, { name: 'mock', provider: 'custom', protocol: 'openai-completions', baseUrl: 'https://model.example/v1', modelId: 'mock', apiKey: 'mock', keyAction: 'replace', contextWindow: 128000, maxTokens: 2048 });
+for (const contextWindow of [16384, 32768, 65536, 128000]) test(`模型在 ${contextWindow} 词元窗口内完成工具调用并保存报告`, async () => {
+  const owner = `report-budget-${contextWindow}`;
+  saveConnection(owner, { name: 'mock', provider: 'custom', protocol: 'openai-completions', baseUrl: 'https://model.example/v1', modelId: 'mock', apiKey: 'mock', keyAction: 'replace', contextWindow, maxTokens: 4096 });
   const task = createTask(owner, { repoUrl: 'https://github.com/example/project' }, { kind: 'issue', number: 1, goal: '核对问题并保存阶段结论' });
   const claim = claimTask('budget-worker')!;
   assert.equal(claim.task.id, task.id);
@@ -151,4 +158,121 @@ test('report validation rejects artifact IDs and permits honest delivery summari
   assert.equal(checkedMaintenanceReport(report, task).summary, '待核对');
   assert.throws(() => checkedMaintenanceReport({ ...report, findings: [{ title: '原文', detail: '引用', certainty: 'supported', evidenceIds: ['artifact-uuid'] }] }, task), /UUID/);
   assert.throws(() => checkedMaintenanceReport({ ...report, findings: [{ title: '原文', detail: '引用', certainty: 'supported', evidenceIds: ['Eknow'] }] }, task), /当前证据编号/);
+});
+
+test('单轮模型请求按环境变量超时，诊断保留且不重复派发工具', async () => {
+  const owner = 'timeout-owner';
+  saveConnection(owner, { name: 'mock', provider: 'custom', protocol: 'openai-completions', baseUrl: 'https://model.example/v1', modelId: 'mock', apiKey: 'mock', keyAction: 'replace', contextWindow: 32768, maxTokens: 1024 });
+  const task = createTask(owner, { repoUrl: 'https://github.com/example/project' }, { kind: 'issue', number: 1, goal: '核对问题' });
+  const claim = claimTask('timeout-worker')!;
+  claim.task.commitSha = 'a'.repeat(40); saveClaim(claim);
+  const sdk = await import('@mariozechner/pi-ai'), original = sdk.getApiProvider('openai-completions')!;
+  const previous = process.env.REPOCARE_AGENT_TIMEOUT_MS;
+  let timeout: number | undefined;
+  const stream = (_model: unknown, _context: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) => {
+    timeout = options?.timeoutMs;
+    const events = sdk.createAssistantMessageEventStream();
+    options?.signal?.addEventListener('abort', () => {
+      const message: AssistantMessage = { role: 'assistant', api: 'openai-completions', provider: 'custom', model: 'mock', stopReason: 'aborted', timestamp: Date.now(), content: [], usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      events.push({ type: 'error', reason: 'aborted', error: message }); events.end(message);
+    }, { once: true });
+    return events;
+  };
+  try {
+    process.env.REPOCARE_AGENT_TIMEOUT_MS = '30';
+    sdk.registerApiProvider({ api: 'openai-completions', stream, streamSimple: stream });
+    await executeMaintenance(claim, new AbortController().signal);
+    assert.equal(timeout, 30); assert.equal(getTask(owner, task.id)?.budget.tools, 0);
+    assert.equal(recentModelFailures(owner)[0].category, 'timeout');
+  } finally {
+    sdk.registerApiProvider(original);
+    if (previous === undefined) delete process.env.REPOCARE_AGENT_TIMEOUT_MS;
+    else process.env.REPOCARE_AGENT_TIMEOUT_MS = previous;
+  }
+});
+
+test('large patches normalize only replacement line endings and retain unique-match checks', async () => {
+  const edit = { path: 'lib.ts', before: 'first\nsecond', after: 'new\nlines' };
+  const run = (content: string, change = edit) => preparePatchFiles([change], { file: async () => ({ content }), tree: async () => ({ tree: [], truncated: false }) }, () => true);
+  const prefix = 'x'.repeat(45000) + '\r\n';
+  const original = prefix + 'first\r\nsecond\r\nlast\r\n';
+  const [file] = await run(original);
+  assert.equal(file.before, original);
+  assert.equal(file.after, prefix + 'new\r\nlines\r\nlast\r\n');
+  await assert.rejects(run(original + 'first\r\nsecond'), /唯一/);
+  assert.equal((await run('first\nsecond\n', { ...edit, before: 'first\r\nsecond', after: 'new\r\nlines' }))[0].after, 'new\nlines\n');
+  assert.equal((await run('', { ...edit, before: '', after: 'x'.repeat(120000) }))[0].after.length, 120000);
+  await assert.rejects(run('', { ...edit, before: '', after: 'x'.repeat(120001) }));
+});
+
+test('runner retains both ends across chunks and separates import, collection and assertion failures', () => {
+  const head = 'FAILURE_SIGNAL'.padEnd(2500, '.'), tail = 'summary'.padEnd(4500, '!');
+  const log = [head, 'x'.repeat(3500), 'y'.repeat(4000), tail].reduce(appendBounded, '');
+  assert.ok(log.startsWith(head)); assert.ok(log.endsWith(tail)); assert.ok(log.length < 7100);
+  const cwd = mkdtempSync(join(root, 'imports-'));
+  mkdirSync(join(cwd, 'src', 'localpkg'), { recursive: true });
+  assert.equal(classifyFailure('pytest', 2, "ImportError: cannot import name 'foo' from 'localpkg'", cwd), 'collection');
+  assert.equal(classifyFailure('pytest', 2, "ModuleNotFoundError: No module named 'localpkg.missing'", cwd), 'collection');
+  assert.equal(classifyFailure('pytest', 2, "ModuleNotFoundError: No module named 'external'", cwd), 'dependencies');
+  assert.equal(classifyFailure('node --test', 1, "Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@scope/pkg'", cwd), 'dependencies');
+  assert.equal(classifyFailure('node --test', 1, "Cannot find module './local.js'", cwd), 'collection');
+  assert.equal(classifyFailure('python -m unittest', 1, 'Failed to import test module', cwd), 'collection');
+  assert.equal(classifyFailure('npx vitest run', 1, 'No test files found', cwd), 'collection');
+  assert.equal(classifyFailure('npx vitest run', 1, "Cannot find package 'external'\nNo test files found", cwd), 'dependencies');
+  assert.equal(classifyFailure('npx tsx --test', 1, 'Transform failed with 1 error:', cwd), 'collection');
+  assert.equal(classifyFailure('npx tsx --test', 1, 'AssertionError: invalid result', cwd), 'assertion');
+  assert.equal(classifyFailure('node --test', 2, 'crashed', cwd), 'unknown');
+});
+
+test('Node manifests affect the environment fingerprint without Python', async () => {
+  const cwd = mkdtempSync(join(root, 'manifest-'));
+  assert.equal(await dependencyFingerprint(cwd, undefined), 'unavailable');
+  writeFileSync(join(cwd, 'package.json'), '{}');
+  const hash = await dependencyFingerprint(cwd, undefined);
+  assert.match(hash, /^[a-f0-9]{64}$/);
+  assert.equal(await dependencyFingerprint(cwd, undefined), hash);
+  writeFileSync(join(cwd, 'package-lock.json'), '{}');
+  assert.notEqual(await dependencyFingerprint(cwd, undefined), hash);
+});
+
+test('read-only repository search records pinned line evidence and skips unreadable candidates', async () => {
+  const entries = ['secret-scanner.ts', 'parser.ts', 'consumer.ts', 'oversized.ts'].map((name, index) => ({ path: 'src/' + name, type: 'blob', mode: '100644', sha: String(index).repeat(40), size: index === 3 ? 120001 : 50 }));
+  const claim = { task: { kind: 'issue', commitSha: 'a'.repeat(40), evidence: [] }, internal: { cache: { tree: JSON.stringify({ tree: entries, truncated: true }), ['blob:' + entries[0].sha]: 'ghp_' + 'x'.repeat(25), ['blob:' + entries[1].sha]: 'export function parseSymbol() {}' } } } as unknown as ClaimedTask;
+  const reader = new RepositoryReader(claim, new AbortController().signal);
+  reader.api = async <T,>() => ({ content: Buffer.from('import Parser\nparseSymbol()').toString('base64'), encoding: 'base64', size: 27 }) as T;
+  const tool = (await maintenanceTools(reader, true)).find(tool => tool.name === 'search_repository')!;
+  const result = await tool.execute('search', { query: 'PARSESYMBOL', pathPrefix: 'src/', maxResults: 5 });
+  const block = result.content[0]; assert.ok(block.type === 'text');
+  const { matches, searchedFiles, truncatedTree } = JSON.parse(block.text).untrustedData;
+  assert.deepEqual(matches.map((match: {line: number}) => match.line), [1, 2]);
+  assert.equal(searchedFiles, 2); assert.equal(truncatedTree, true);
+  for (const match of matches) assert.ok(claim.task.evidence.some(row => /^E[a-f0-9]{12}$/.test(row.id) && row.id === match.evidenceId && row.commitSha === claim.task.commitSha));
+  assert.doesNotThrow(() => assertReadableSource('/-----BEGIN PRIVATE KEY-----/'));
+  for (const secret of ['ghp_', 'github_pat_', 'sk-']) assert.throws(() => assertReadableSource(secret + 'x'.repeat(24)));
+  assert.throws(() => assertReadableSource('-----BEGIN RSA PRIVATE KEY-----\r\nMIIEbase64==\r\n'));
+});
+
+test('runner records a real local node:test failure and pass under the same manifest fingerprint', () => {
+  const cwd = mkdtempSync(join(root, 'node-runner-'));
+  const planPath = join(cwd, 'plan.json'), artifacts = join(cwd, 'artifacts');
+  writeFileSync(join(cwd, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(cwd, 'value.test.mjs'), [
+    'import test from "node:test";', 'import assert from "node:assert/strict";', 'import value from "./value.mjs";',
+    'test("empty input", () => assert.equal(value, 0, "EMPTY_EXPECTED"));',
+  ].join('\n'));
+  writeFileSync(planPath, JSON.stringify({ setup: [], steps: [{ type: 'run-test', command: 'node --test value.test.mjs' }], oracle: { type: 'all-steps-pass' } }));
+  const env: NodeJS.ProcessEnv = { ...process.env, REPRO_WORKSPACE: cwd, REPRO_PLAN: planPath, REPRO_ARTIFACTS: artifacts, REPRO_PHASE: 'execution' };
+  delete env.NODE_TEST_CONTEXT;
+  const run = (value: number) => {
+    writeFileSync(join(cwd, 'value.mjs'), 'export default ' + value);
+    const child = spawnSync(process.execPath, ['reproduction/runner.mjs'], { env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(child.status, 0, child.stderr);
+    return JSON.parse(readFileSync(join(artifacts, 'result.json'), 'utf8'));
+  };
+  const baseline = run(-1), patched = run(0);
+  assert.equal(baseline.steps[0].failureKind, 'assertion');
+  assert.match(baseline.steps[0].stdout + baseline.steps[0].stderr, /EMPTY_EXPECTED/);
+  assert.equal(baseline.reproduced, false); assert.equal(patched.reproduced, true);
+  assert.match(baseline.environment.dependencies, /^[a-f0-9]{64}$/);
+  assert.equal(baseline.environment.dependencies, patched.environment.dependencies);
 });

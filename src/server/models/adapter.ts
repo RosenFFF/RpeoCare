@@ -48,7 +48,10 @@ export async function getCatalog(): Promise<CatalogModel[]> {
 export const getModelCatalog = getCatalog;
 
 /** Build explicit models: a middleman/model alias never has to exist in the SDK catalog. */
-export async function modelForConnection(connection: RuntimeConnection): Promise<Model<Api>> {
+export async function modelForConnection(
+  connection: RuntimeConnection,
+  options?: { enableImage?: boolean },
+): Promise<Model<Api>> {
   if (!protocols.includes(connection.protocol)) throw new Error('请选择受支持的模型接口协议。');
   if (!connection.modelId.trim() || !connection.provider.trim()) throw new Error('请填写服务商标识和模型 ID。');
   const localEndpoint = connection.baseUrl && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(validateModelEndpoint(connection.baseUrl)).hostname);
@@ -78,7 +81,8 @@ export async function modelForConnection(connection: RuntimeConnection): Promise
   const common = {
     id: connection.modelId.trim(), name: catalogModel?.name ?? connection.modelId.trim(),
     provider: connection.provider.trim(), baseUrl: endpoint,
-    reasoning: builtin?.reasoning ?? false, input: ['text' as const],
+    reasoning: builtin?.reasoning ?? false,
+    input: (options?.enableImage ? ['text', 'image'] : ['text']) as ('text' | 'image')[],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: connection.contextWindow ?? builtin?.contextWindow ?? 0, maxTokens: connection.maxTokens ?? builtin?.maxTokens ?? 0,
   };

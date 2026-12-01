@@ -8,7 +8,7 @@ const stepSchema = z.object({
   value: z.string().max(4000).optional(),
   command: z.string().max(500).optional(),
   path: z.string().max(500).optional(),
-  content: z.string().max(20_000).optional(),
+  content: z.string().max(120_000).optional(),
   expected: z.string().max(2000).optional(),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).optional(),
   body: z.string().max(20_000).optional(),

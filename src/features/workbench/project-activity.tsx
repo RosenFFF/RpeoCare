@@ -14,7 +14,16 @@ function ActivityRow({ item, onOpen }: { item: ActivityItem; onOpen?: () => void
   const Icon = icons[item.state];
   return <a className={`pa-row is-${item.state}`} href={item.href} onClick={onOpen}>
     <span className="pa-icon"><Icon size={18} aria-hidden="true" /></span>
-    <div className="pa-copy"><div><span className="pa-status">{labels[item.state]}</span><time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time></div><strong>{item.title}</strong><p>{item.detail}</p></div>
+    <div className="pa-copy">
+      <div className="pa-meta">
+        <span className="pa-status">{labels[item.state]}</span>
+        <time dateTime={item.updatedAt}>
+          {new Date(item.updatedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+        </time>
+      </div>
+      <strong>{item.title}</strong>
+      <p>{item.detail}</p>
+    </div>
     <span className="pa-action">{item.action}<ArrowRight size={15} aria-hidden="true" /></span>
   </a>;
 }

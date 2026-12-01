@@ -1,0 +1,199 @@
+{
+  "date": "2026-10-17",
+  "issue": "https://github.com/theskumar/python-dotenv/issues/256",
+  "ref": "v0.13.0",
+  "sourceIndex": "/evidence/benchmark-index.json",
+  "sourceSha256": "54fdd34dca2ff982dd86e171975a5f79b48ce2ad639a009d8ce6abc06a95862f",
+  "recordedState": "blocked",
+  "context": {
+    "baseSha": "784102284471252f418e797c1874a00063426210",
+    "pairId": "1632549f-d658-480c-8f94-2f1756a6ce9c",
+    "fingerprint": "4e8869576a400c31983497ba4286da544a4fb187dc2be762c454e80077af69dc",
+    "requirements": [
+      {
+        "text": "override=True 重新加载文件后，Interpolate 应使用当前文件内 Name=bar，得到 bar/baz 而不是旧的 foo/baz",
+        "quote": "Interpolate=foo/baz # should be bar/baz",
+        "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_override_interpolates_with_current_file_values -q",
+        "failureSignal": "ISSUE-256-TARGET: override=True must interpolate from the current file",
+        "changedPaths": [
+          "src/dotenv/main.py"
+        ],
+        "source": "#256 正文",
+        "id": "R1-63f702e054"
+      }
+    ],
+    "sharedTestPaths": [
+      "tests/test_issue256_standalone.py",
+      "tests/test_main.py"
+    ],
+    "regressionCommands": [
+      "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_no_override_keeps_existing_interpolated_value -q"
+    ]
+  },
+  "jobs": [
+    {
+      "verificationRole": "baseline",
+      "commitSha": "784102284471252f418e797c1874a00063426210",
+      "status": "blocked",
+      "totalAttempts": 3,
+      "verification": {
+        "pairId": "1632549f-d658-480c-8f94-2f1756a6ce9c",
+        "fingerprint": "4e8869576a400c31983497ba4286da544a4fb187dc2be762c454e80077af69dc",
+        "confirmedAt": "2026-10-17T03:01:06.800Z",
+        "confirmedRequirementIds": [
+          "R1-63f702e054"
+        ]
+      },
+      "attemptHistory": [
+        {
+          "index": 1,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_override_interpolates_with_current_file_values -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_no_override_keeps_existing_interpolated_value -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_override_interpolates_with_current_file_values -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_no_override_keeps_existing_interpolated_value -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_override_interpolates_with_current_file_values -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_no_override_keeps_existing_interpolated_value -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "verificationRole": "patched",
+      "commitSha": "784102284471252f418e797c1874a00063426210",
+      "status": "blocked",
+      "totalAttempts": 3,
+      "verification": {
+        "pairId": "1632549f-d658-480c-8f94-2f1756a6ce9c",
+        "fingerprint": "4e8869576a400c31983497ba4286da544a4fb187dc2be762c454e80077af69dc",
+        "confirmedAt": "2026-10-17T03:01:19.922Z",
+        "confirmedRequirementIds": [
+          "R1-63f702e054"
+        ]
+      },
+      "attemptHistory": [
+        {
+          "index": 1,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_override_interpolates_with_current_file_values -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_no_override_keeps_existing_interpolated_value -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_override_interpolates_with_current_file_values -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_no_override_keeps_existing_interpolated_value -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_override_interpolates_with_current_file_values -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest tests/test_issue256_standalone.py::test_issue_256_no_override_keeps_existing_interpolated_value -q",
+              "code": 4,
+              "ok": false,
+              "failureKind": "dependencies"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

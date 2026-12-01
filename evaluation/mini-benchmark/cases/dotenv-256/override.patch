@@ -1,0 +1,66 @@
+===================================================================
+--- a/src/dotenv/main.py
++++ b/src/dotenv/main.py
+@@ -55,14 +55,15 @@
+ 
+ 
+ class DotEnv():
+ 
+-    def __init__(self, dotenv_path, verbose=False, encoding=None, interpolate=True):
+-        # type: (Union[Text, _PathLike, _StringIO], bool, Union[None, Text], bool) -> None
++    def __init__(self, dotenv_path, verbose=False, encoding=None, interpolate=True, override=False):
++        # type: (Union[Text, _PathLike, _StringIO], bool, Union[None, Text], bool, bool) -> None
+         self.dotenv_path = dotenv_path  # type: Union[Text,_PathLike, _StringIO]
+         self._dict = None  # type: Optional[Dict[Text, Optional[Text]]]
+         self.verbose = verbose  # type: bool
+         self.encoding = encoding  # type: Union[None, Text]
++        self.override = override
+         self.interpolate = interpolate  # type: bool
+ 
+     @contextmanager
+     def _get_stream(self):
+@@ -83,9 +84,9 @@
+         if self._dict:
+             return self._dict
+ 
+         values = OrderedDict(self.parse())
+-        self._dict = resolve_nested_variables(values) if self.interpolate else values
++        self._dict = resolve_nested_variables(values, self.override) if self.interpolate else values
+         return self._dict
+ 
+     def parse(self):
+         # type: () -> Iterator[Tuple[Text, Optional[Text]]]
+@@ -209,19 +210,19 @@
+ 
+     return removed, key_to_unset
+ 
+ 
+-def resolve_nested_variables(values):
+-    # type: (Dict[Text, Optional[Text]]) -> Dict[Text, Optional[Text]]
++def resolve_nested_variables(values, override=False):
++    # type: (Dict[Text, Optional[Text]], bool) -> Dict[Text, Optional[Text]]
+     def _replacement(name, default):
+         # type: (Text, Optional[Text]) -> Text
+         """
+         get appropriate value for a variable name.
+         first search in environ, if not found,
+         then look into the dotenv variables
+         """
+         default = default if default is not None else ""
+-        ret = os.getenv(name, new_values.get(name, default))
++        ret = new_values.get(name, os.getenv(name, default)) if override else os.getenv(name, new_values.get(name, default))
+         return ret  # type: ignore
+ 
+     def _re_sub_callback(match):
+         # type: (Match[Text]) -> Text
+@@ -313,9 +314,9 @@
+     - *override*: where to override the system environment variables with the variables in `.env` file.
+                   Defaults to `False`.
+     """
+     f = dotenv_path or stream or find_dotenv()
+-    return DotEnv(f, verbose=verbose, interpolate=interpolate, **kwargs).set_as_environment_variables(override=override)
++    return DotEnv(f, verbose=verbose, interpolate=interpolate, override=override, **kwargs).set_as_environment_variables(override=override)
+ 
+ 
+ def dotenv_values(dotenv_path=None, stream=None, verbose=False, interpolate=True, **kwargs):
+     # type: (Union[Text, _PathLike, None], Optional[_StringIO], bool, bool, Union[None, Text]) -> Dict[Text, Optional[Text]]  # noqa: E501

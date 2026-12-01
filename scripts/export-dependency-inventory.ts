@@ -1,5 +1,6 @@
 // Exports every package in package-lock.json as the third-party dependency inventory CSV
 // used by the competition resource list. Usage: npx tsx scripts/export-dependency-inventory.ts <output.csv>
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -27,7 +28,8 @@ const obligations = (license: string) => {
   if (/Apache/.test(license)) return '分发时附许可副本，保留 NOTICE 与版权声明';
   if (/BSD-3/.test(license)) return '分发时保留版权与免责声明；不得以作者名义背书';
   if (/CC-BY/.test(license)) return '分享时署名、附许可链接并标注修改';
-  return '分发时保留版权与许可声明';
+  if (/^(MIT|ISC|BSD-2-Clause)$/.test(license)) return '按包内许可保留版权及许可声明';
+  return '按具体包核对许可全文、组合许可及再分发义务';
 };
 
 const repoOf = (dir: string) => {
@@ -43,13 +45,20 @@ const rows: (string | number)[][] = [];
 for (const [path, meta] of Object.entries(lock.packages)) {
   if (!path) continue;
   const name = meta.name ?? path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
-  const license = meta.license ?? '未声明';
+  let license = meta.license ?? '未声明';
+  let licenseSource = meta.license ? '已读取锁文件声明' : '待核验：锁文件无许可声明';
+  if (!meta.license && name === 'khroma' && meta.version === '2.1.0') {
+    const file = join(path, 'license');
+    if (existsSync(file) && createHash('sha256').update(readFileSync(file)).digest('hex') === '66b333b0f66759a0b710459e03f7029abe17f4358114a128d2c972e642961b49') {
+      license = 'MIT';
+      licenseSource = '已比对该版本随包 license 全文哈希（锁文件未声明）';
+    }
+  }
   const kind = [
     meta.dev ? '开发' : '运行',
     direct.has(name) && path === `node_modules/${name}` ? '直接' : '传递',
     meta.optional ? '可选平台包' : '',
   ].filter(Boolean).join(' / ');
-  const lgpl = /LGPL/.test(license);
   rows.push([
     rows.length + 1,
     name,
@@ -60,7 +69,7 @@ for (const [path, meta] of Object.entries(lock.packages)) {
     meta.dev ? '开发与测试工具，不进入产品运行' : '由 npm 安装后在运行时调用',
     obligations(license),
     '未修改第三方源码',
-    lgpl ? '已核验：作品只开放源码，不分发该原生二进制' : '已核验：作品只开放源码，依赖由使用者通过 npm 安装，不再分发',
+    licenseSource + '；实际分发范围及义务由团队复核',
   ]);
 }
 

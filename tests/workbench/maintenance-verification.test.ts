@@ -21,8 +21,8 @@ const patch: AgentArtifact = { id: 'patch', kind: 'patch', title: 'fix', created
 ] };
 const requirements = [{ text: 'Handle empty input', quote: item.body, command, failureSignal: 'EMPTY_EXPECTED', changedPaths: ['value.py'] }];
 function prepare(overrides = {}) { return prepareMaintenanceVerification({ task, item, patch, plan, requirements, policyRevision: 1, ...overrides }); }
-function pair() {
-  const { verification: context } = prepare();
+function pair({ verification: context } = prepare()) {
+  const command = context.requirements[0].command;
   context.confirmedAt = '2026-10-16T00:00:00Z'; context.confirmedRequirementIds = context.requirements.map(r => r.id);
   const job = (role: 'baseline' | 'patched') => ({ verificationRole: role, verification: structuredClone(context), commitSha: context.baseSha,
     status: role === 'patched' ? 'reproduced' : 'not-reproduced', totalAttempts: 3,
@@ -179,4 +179,54 @@ test('a blocked preflight is visible before target confirmation', () => {
   p.jobs[0].status = 'awaiting-confirmation'; p.jobs[0].id = 'original'; p.jobs[0].preflightJobId = 'check';
   const check = { id: 'check', purpose: 'environment-preflight', preflightForJobId: 'original', status: 'blocked', preflight: { status: 'blocked', commitSha: p.context.baseSha, checkedAt: new Date().toISOString() } } as ReproductionJob;
   assert.match(verificationDecision(p.context, [...p.jobs,check]).title, /环境受阻/);
+});
+
+for (const code of [1, 2]) test('one candidate regression failure blocks delivery: exit ' + code, () => {
+  const { context, jobs } = pair();
+  const regression = 'python3 -m pytest tests';
+  context.regressionCommands = [regression];
+  for (const job of jobs) for (const attempt of job.attemptHistory) {
+    const failed = job.verificationRole === 'patched' && attempt.index === 2;
+    attempt.steps!.push({ type: 'run-test', phase: 'verify', command: regression, ok: !failed, code: failed ? code : 0 });
+  }
+  assert.equal(verificationCoverage(context, jobs).results[0].regressed, true);
+  assert.equal(verificationDecision(context, jobs).tone, 'danger');
+});
+
+for (const [target, file, framework] of [
+  ['node --test tests/parser.test.mjs', 'tests/parser.test.mjs', 'node-test'],
+  ['npx tsx --test src/__tests__/cli.test.ts', 'src/__tests__/cli.test.ts', 'tsx-test'],
+  ['npx vitest run tests/core.spec.ts', 'tests/core.spec.ts', 'vitest'],
+  ['python3 -m unittest checks.value.ValueTests.test_empty', 'checks/value.py', 'unittest'],
+  ['python -m unittest checks/value.py ValueTests.test_empty', 'checks/value.py', 'unittest'],
+]) test('paired plan and evidence: ' + target, () => {
+  const node = framework !== 'unittest';
+  const source = node ? 'src/value.ts' : 'value.py';
+  const requirementsByTool = [{ ...requirements[0], command: target, changedPaths: [source] }];
+  const plan = maintenanceTestPlan({ requirements: requirementsByTool });
+  assert.equal(plan.environment.language, node ? 'Node.js' : 'Python');
+  const files = [{ path: source, before: 'old', after: 'a'.repeat(45000), created: false }, { path: file, before: '', after: 'shared', created: true }];
+  const prepared = prepare({ plan, requirements: requirementsByTool, patch: { ...patch, files } });
+  assert.equal(prepared.verification.ecosystem, node ? 'node' : 'python');
+  assert.equal(prepared.verification.framework, framework);
+  assert.deepEqual(prepared.baseline.setup.map(step => step.path), [file]);
+  assert.deepEqual(prepared.patched.setup, [...prepared.baseline.setup, { type: 'create-file', path: source, content: files[0].after }]);
+  const { context, jobs } = pair(prepared);
+  assert.equal(assessVerification(context, jobs).state, 'improved');
+});
+
+test('requirements reject suite-only targets, unsafe flags, mixed ecosystems and config changes', () => {
+  for (const target of ['node --test', 'node --test-name-pattern tests/a.test.js --test', 'npx vitest run tests', 'npm test', 'python -m unittest tests.test_mod', 'pytest tests/a.py::test_x tests/b.py']) {
+    const spec = [{ ...requirements[0], command: target }];
+    assert.throws(() => prepare({ requirements: spec, plan: maintenanceTestPlan({ requirements: spec }) }), /明确/);
+  }
+  const spec = [{ ...requirements[0], command: 'node --test tests/test.js other.spec.ts' }];
+  const plan = maintenanceTestPlan({ requirements: spec, regressionCommands: ['npm run test:all', 'node --test', 'npx vitest run tests'], setupCommands: ['npm ci', 'npm run build:ts'] });
+  assert.equal(prepare({ requirements: spec, plan }).verification.regressionCommands.length, 3);
+  assert.throws(() => maintenanceTestPlan({ requirements: spec, regressionCommands: ['pytest'] }));
+  for (const path of ['vitest.config.ts', 'jest.config.mjs', 'config/tsconfig.build.json', 'tsconfig.json', 'node_modules/pkg/index.js', '.pytest_cache/x']) {
+    assert.throws(() => prepare({ patch: { ...patch, files: [{ ...patch.files![0], path }] } }), /配置/);
+  }
+  for (const target of ['node vitest main.js', 'node tsx --test', 'node script.js --test', 'node --test --import=abc', 'node -r preload --test', 'node --test --inspect-brk', 'node --test-only --test', 'node -p 3 --test', 'npx tsx --test --tsconfig=/etc/x', 'npx tsx --test -w', 'npx vitest watch', 'npx vitest run --config=x', 'npx vitest run --passWithNoTests', 'npx vitest run --exclude=x']) assert.throws(() => commandTokens(target), target);
+  for (const target of ['node --experimental-strip-types --test --test-reporter tap tests/a.test.ts', 'npx tsx --test --tsconfig config/tests.json tests/a.ts', 'npm run compile']) assert.doesNotThrow(() => commandTokens(target));
 });

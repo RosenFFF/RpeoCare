@@ -26,7 +26,7 @@ test('internal links point at existing chapters and headings', () => {
       if (/^https?:/.test(href)) continue;
       if (image) { assert.ok(existsSync(path.join(process.cwd(), 'public', docAsset(href))), `${file}: missing image ${href}`); continue; }
       const destination = docLink(href);
-      if (destination.startsWith('https://github.com/')) { assert.ok(existsSync(path.join(process.cwd(), 'docs', href.slice(3).split('#')[0])), `${file}: missing ${href}`); continue; }
+      if (destination.startsWith('/docs/source/')) { assert.ok(existsSync(path.join(process.cwd(), 'docs', href.slice(3).split('#')[0])), `${file}: missing ${href}`); continue; }
       const [target, anchor] = href.split('#');
       const targetDoc = target ? parsed.get(target) : doc;
       assert.ok(targetDoc, `${file}: unknown chapter ${href}`);

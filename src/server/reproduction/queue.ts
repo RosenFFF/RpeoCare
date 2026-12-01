@@ -1,5 +1,5 @@
 import type { ReproductionJob } from '@/contracts/workbench';
-import { workbenchDb } from '@/server/workbench/store';
+import { workbenchDb } from '../workbench/store';
 
 export interface ClaimedReproduction { owner: string; job: ReproductionJob }
 

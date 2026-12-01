@@ -1,0 +1,261 @@
+.gitee-settings {
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+#sv-panel-gitee,
+.gitee-overview,
+.gitee-confirm,
+.gitee-error {
+  border: 1px solid var(--soft-border);
+  border-radius: 12px;
+}
+
+.gitee-overview {
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.gitee-overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--accent-border);
+  background: var(--accent-tint);
+}
+
+.gitee-overview h2,
+.gitee-account-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+
+.gitee-platforms,
+.gitee-platforms > span {
+  display: inline-flex;
+  align-items: center;
+}
+
+.gitee-platforms {
+  gap: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.gitee-platforms > span { gap: 6px; }
+.gitee-connector { color: var(--accent); }
+.gitee-connector::before,
+.gitee-connector::after {
+  width: 10px;
+  border-top: 1px solid var(--accent-border);
+  content: "";
+}
+
+.gitee-mark {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border-radius: 5px;
+  background: #b82d35;
+  color: #fff;
+  font: italic 800 13px/1 system-ui, sans-serif;
+}
+
+.gitee-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 20px;
+}
+
+.gitee-modes > div { display: flex; align-items: flex-start; gap: 10px; }
+.gitee-modes > div:first-child { padding-right: 20px; }
+.gitee-modes > div + div { padding-left: 20px; border-left: 1px solid var(--line); }
+.gitee-modes > div > svg { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 2px; color: var(--accent); }
+.gitee-modes h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.gitee-modes p,
+.gitee-note,
+.gitee-confirm p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.75; }
+
+.gitee-account-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 28px 0 16px;
+}
+
+.gitee-state,
+.gitee-badges > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gitee-state::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.gitee-state.is-bound, .gitee-badges .can-write {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.gitee-field-head, .gitee-identity, .gitee-form-row,
+.gitee-confirm-actions, .gitee-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gitee-field-head { flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+.gitee-field-head label { font-size: 13px; font-weight: 600; }
+.gitee-field-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 28px;
+  color: var(--accent-strong);
+  font-size: 12px;
+  text-decoration: none;
+}
+.gitee-field-head a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.gitee-token { position: relative; min-width: 0; flex: 1; }
+.gitee-token input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 46px 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font: 14px/1.6 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.gitee-token input::placeholder { color: var(--subtle); }
+.gitee-token button {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  display: grid;
+  width: 42px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gitee-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gitee-button.gitee-primary {
+  min-height: 44px;
+  padding-inline: 18px;
+  border-color: transparent;
+  background: var(--action);
+  color: var(--on-action);
+}
+.gitee-button.gitee-danger { border-color: var(--error-border); color: var(--error); }
+.gitee-settings button:disabled { opacity: .6; cursor: not-allowed; }
+.gitee-settings :is(button, input, a, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (hover: hover) {
+  .gitee-button:not(:disabled):hover, .gitee-token button:not(:disabled):hover { background: var(--surface-subtle); }
+  .gitee-primary:not(:disabled):hover { background: var(--action-hover); }
+  .gitee-danger:not(:disabled):hover { background: var(--error-bg); }
+}
+
+.gitee-scopes { margin: 9px 0 0; color: var(--muted); font-size: 12px; line-height: 1.85; }
+.gitee-scopes code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font: 12px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.gitee-identity { gap: 12px; }
+.gitee-avatar {
+  position: relative;
+  display: grid;
+  flex: 0 0 48px;
+  height: 48px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--avatar-bg);
+  color: var(--avatar-ink);
+  font-size: 22px;
+  font-weight: 650;
+}
+.gitee-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gitee-profile { flex: 1; min-width: 0; }
+.gitee-profile strong, .gitee-profile span { display: block; }
+.gitee-profile strong { font-size: 15px; }
+.gitee-profile span { color: var(--muted); font-size: 13px; }
+.gitee-badges { flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.gitee-badges svg { width: 13px; height: 13px; }
+.gitee-confirm { margin-top: 16px; padding: 14px 16px; background: var(--error-bg); }
+.gitee-confirm-actions { flex-wrap: wrap; margin-top: 12px; }
+.gitee-error, .gitee-notice { margin: 14px 0 0; font-size: 13px; }
+.gitee-error { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; background: var(--error-bg); color: var(--error); }
+.gitee-error svg { flex-shrink: 0; margin-top: 2px; }
+.gitee-notice { color: var(--success); }
+
+@container (max-width: 520px) {
+  .gitee-modes { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; }
+  .gitee-modes > div:first-child { padding: 0; }
+  .gitee-modes > div + div { padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
+  .gitee-overview-head { padding: 14px 16px; }
+}
+
+@container (max-width: 380px) {
+  .gitee-form-row { flex-direction: column; align-items: stretch; }
+  .gitee-identity { flex-wrap: wrap; }
+  .gitee-unbind { margin-left: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gitee-settings button {
+    transition: background-color .16s ease, border-color .16s ease, var(--button-press-transition);
+  }
+  .gitee-settings button:enabled:active { transform: scale(0.98); }
+}

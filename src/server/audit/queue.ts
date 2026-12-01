@@ -1,16 +1,15 @@
+import { cachedSchema } from './schema';
 import { db, getRun, updateRun } from './store';
 import type { AuditRun } from '@/contracts/audit';
 
 const leaseMs = 45_000;
-function database() {
-  const database = db();
+const database = cachedSchema(db, database => {
   database.exec(`CREATE TABLE IF NOT EXISTS worker_pool (id TEXT PRIMARY KEY, heartbeat INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS run_leases (run_id TEXT PRIMARY KEY, worker TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);`);
-  return database;
-}
-export function pulseWorker(id: string) {
+});
+export function pulseWorker(id: string, acceptsTasks = true) {
   const store = database(), now = Date.now();
-  store.prepare('INSERT INTO worker_pool VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET heartbeat=excluded.heartbeat').run(id, now);
+  if (acceptsTasks) store.prepare('INSERT INTO worker_pool VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET heartbeat=excluded.heartbeat').run(id, now);
   store.prepare('UPDATE run_leases SET expires=? WHERE worker=?').run(now + leaseMs, id);
 }
 export function poolOnline() {
@@ -39,11 +38,21 @@ export function claimTask(worker: string): AuditRun | undefined {
     store.exec('COMMIT'); return run;
   } catch (error) { store.exec('ROLLBACK'); throw error; }
 }
-export function releaseTask(worker: string, runId: string) { database().prepare('DELETE FROM run_leases WHERE run_id=? AND worker=?').run(runId, worker); }
+export function releaseTask(worker: string, runId: string) {
+  updateRun(runId, run => {
+    const deleted = database().prepare('DELETE FROM run_leases WHERE run_id=? AND worker=?').run(runId, worker);
+    if (!deleted.changes || run.status !== 'running') return false;
+    run.status = 'failed'; run.error = '体检执行意外中断，请重新体检。';
+    for (const node of run.nodes) {
+      if (node.status === 'running') { node.status = 'failed'; node.message = run.error; node.finishedAt = new Date().toISOString(); }
+      else if (node.status === 'pending') { node.status = 'skipped'; node.message = '上游步骤未完成'; }
+    }
+  });
+}
 export function stopWorker(worker: string) {
   database().prepare('DELETE FROM worker_pool WHERE id=?').run(worker);
   database().prepare('UPDATE run_leases SET expires=0 WHERE worker=?').run(worker);
 }
-export function resumeInterrupted(id: string) {
-  updateRun(id, run => { if (run.status !== 'running') return; run.status = 'queued'; run.error = undefined; run.nodes.forEach(node => { if (node.status === 'running') { node.status = 'pending'; node.message = '等待恢复执行'; } }); });
+export function hasOtherWorker(worker: string, runId: string) {
+  return !!database().prepare("SELECT 1 FROM run_leases WHERE run_id=? AND worker NOT IN (?, '')").get(runId, worker);
 }

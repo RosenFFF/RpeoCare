@@ -1,5 +1,8 @@
 import { githubScope } from '../github/connection';
+import { collectGiteeRepository, getGiteeRepository } from '../gitee/audit-collector';
+import { parseRemoteRepositoryUrl } from '../remote/url';
 import type { FileContent, RepoFile, Repository, RepoSnapshot } from '../../contracts/audit';
+import type { ParsedRemoteRepository, RemoteProvider } from '../../contracts/zones';
 
 const API_ORIGIN = 'https://api.github.com';
 const MAX_FILE_BYTES = 100_000;
@@ -8,13 +11,13 @@ const MAX_FILE_REQUESTS = 11;
 const REQUEST_TIMEOUT_MS = 12_000;
 
 export function parseRepositoryUrl(input: string): { owner: string; name: string; url: string } {
-  const value = input.trim();
-  const match = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})\/?$/i.exec(value);
-  if (!match) throw new Error('请输入公开 GitHub 仓库地址，例如 https://github.com/owner/repo，不含分支、查询参数或登录信息。');
-  const owner = match[1];
-  const name = match[2].replace(/\.git$/i, '');
-  if (!name || name === '.' || name === '..') throw new Error('GitHub 仓库名称无效。');
-  return { owner, name, url: `https://github.com/${owner}/${name}` };
+  const { provider, owner, name, url } = parseRemoteRepositoryUrl(input.trim());
+  if (provider !== 'github') throw new Error('请输入公开 GitHub 仓库地址。');
+  return { owner, name, url };
+}
+
+export function isLocalWorkspaceRepository(repo: ParsedRemoteRepository): boolean {
+  return repo.provider === 'github' && (repo.owner === 'local' || repo.owner === 'local-workspace');
 }
 
 class GitHubRequestError extends Error {
@@ -51,20 +54,26 @@ async function readJson(response: Response, maxBytes: number): Promise<unknown> 
   catch { throw new GitHubRequestError('GitHub 返回的数据无法解析。'); }
 }
 
+/** 构造安全的 GitHub API 请求头（统一收敛 Token 注入逻辑） */
+export function githubHeaders(accept = 'application/vnd.github+json'): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: accept,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'RepoCare-Audit',
+  };
+  const token = githubScope.getStore()?.token || process.env.REPOCARE_GITHUB_TOKEN?.trim();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
 async function request(path: string, signal: AbortSignal, maxBytes = 256_000): Promise<unknown> {
-  // Only this fixed origin receives the optional token. Never follow redirects.
+  // 仅向固定的 GitHub API 站点发送令牌，并禁止跟随重定向。
   const url = new URL(path, API_ORIGIN);
   if (url.origin !== API_ORIGIN) throw new Error('无效的 GitHub API 地址。');
   for (let attempt = 0; attempt < 2; attempt += 1) {
     signal.throwIfAborted();
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-    const headers: Record<string, string> = {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'RepoCare-Audit',
-    };
-    const token = githubScope.getStore()?.token || process.env.REPOCARE_GITHUB_TOKEN?.trim();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const headers = githubHeaders();
     try {
       const response = await fetch(url, { headers, signal: AbortSignal.any([signal, timeout]), redirect: 'error', cache: 'no-store' });
       if (!response.ok) {
@@ -93,7 +102,8 @@ async function request(path: string, signal: AbortSignal, maxBytes = 256_000): P
 }
 
 export async function getRepository(input: string, signal: AbortSignal, requestedBranch?: string): Promise<Repository> {
-  const parsed = parseRepositoryUrl(input);
+  const parsed = parseRemoteRepositoryUrl(input.trim());
+  if (parsed.provider === 'gitee') return getGiteeRepository(input.trim(), signal, requestedBranch);
   const prefix = `/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.name)}`;
   const metadata = object(await request(prefix, signal));
   if (metadata.private !== false && !githubScope.getStore()?.allowPrivate) throw new Error('当前体检仅支持公开 GitHub 仓库。');
@@ -103,8 +113,8 @@ export async function getRepository(input: string, signal: AbortSignal, requeste
   const commit = object(Array.isArray(commits) ? commits[0] : undefined);
   if (typeof commit.sha !== 'string' || !/^[a-f0-9]{40}$/i.test(commit.sha)) throw new Error('无法确定仓库提交版本。');
   return {
-    ...parsed,
-    fullName: `${parsed.owner}/${parsed.name}`,
+    owner: parsed.owner, name: parsed.name, fullName: parsed.fullName, url: parsed.url,
+    sourceKind: 'github',
     description: typeof metadata.description === 'string' ? metadata.description.slice(0, 500) : '',
     branch,
     sha: commit.sha,
@@ -127,10 +137,13 @@ function priority(path: string): number {
 }
 
 export async function collectRepository(
-  repository: Repository,
+  repository: Repository & { provider?: RemoteProvider },
   signal: AbortSignal,
   onProgress?: (message: string, completed: number, total: number) => void,
 ): Promise<RepoSnapshot> {
+  if (repository.sourceKind === 'gitee' || repository.provider === 'gitee' || parseRemoteRepositoryUrl(repository.url.trim()).provider === 'gitee') {
+    return collectGiteeRepository(repository, signal, onProgress);
+  }
   const prefix = `/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}`;
   const tree = object(await request(`${prefix}/git/trees/${encodeURIComponent(repository.sha)}?recursive=1`, signal, 12_000_000));
   if (!Array.isArray(tree.tree) || typeof tree.truncated !== 'boolean') throw new Error('GitHub 文件目录格式异常，无法继续检查。');
@@ -140,7 +153,7 @@ export async function collectRepository(
     const item = object(raw);
     if (item.type !== 'blob') continue;
     if (typeof item.path !== 'string' || typeof item.sha !== 'string' || !/^[a-f0-9]{40}$/i.test(item.sha)) { invalidEntries = true; continue; }
-    // Git symlinks are content pointing elsewhere; do not treat them as verified document/config content.
+    // 符号链接只记录目标路径，不能作为已核验的文档或配置内容。
     if (item.mode === '120000') { invalidEntries = true; continue; }
     files.push({ path: item.path, sha: item.sha, size: typeof item.size === 'number' ? item.size : undefined });
   }

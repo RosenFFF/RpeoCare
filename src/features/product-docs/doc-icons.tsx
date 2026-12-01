@@ -1,9 +1,9 @@
-import { BookMarked, BookOpen, CircleAlert, CircleDot, Files, FlaskConical, GitPullRequest, Info, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, Lightbulb, OctagonAlert, Rocket, Route, ScanLine, Server, SlidersHorizontal, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
+import { BookMarked, BookOpen, CircleAlert, CircleDot, Code2, Files, FlaskConical, GitPullRequest, Info, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, Lightbulb, OctagonAlert, Rocket, Route, ScanLine, Server, SlidersHorizontal, TriangleAlert, Workflow, type LucideIcon } from 'lucide-react';
 import type { DocIcon } from './catalog';
 import type { CalloutKind } from './remark-docs';
 
 const chapterIcons: Record<DocIcon, LucideIcon> = {
-  home: BookOpen, rocket: Rocket, concepts: Lightbulb, modules: LayoutGrid, overview: LayoutDashboard, audit: ScanLine,
+  home: BookOpen, rocket: Rocket, concepts: Lightbulb, modules: LayoutGrid, studio: Code2, overview: LayoutDashboard, audit: ScanLine,
   journey: Route, issues: CircleDot, pulls: GitPullRequest, maintenance: FlaskConical, drafts: Files, settings: SlidersHorizontal,
   workflows: Workflow, help: LifeBuoy, deploy: Server, config: KeyRound, reference: BookMarked,
 };

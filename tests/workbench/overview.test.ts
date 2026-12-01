@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { createRun, db, updateRun } from '../../src/server/audit/store';
 import { saveProject } from '../../src/server/workbench/store';
+import { enqueueAudit } from '../../src/server/audit/enqueue';
+import { executeRun } from '../../src/server/audit/runner';
+import { getSnapshot } from '../../src/server/workbench/store';
 import { getOverview } from '../../src/server/workbench/overview';
 import { GET as entry } from '../../src/app/workspace/route';
 import type { AuditReport } from '../../src/contracts/audit';
@@ -113,4 +116,34 @@ test('history preserves zero check counts and records differing check scope with
   assert.notEqual(history[0].checkSet, history[1].checkSet);
   assert.notEqual(history[0].agentStatus, history[1].agentStatus);
   assert.equal('score' in history[1], false);
+});
+
+test('sample audit has no fabricated run; completion and retry use the saved local snapshot without a model', async () => {
+  const owner = 'sample-owner';
+  const url = 'https://github.com/repocare-samples/nextjs-taskhub';
+  saveProject(owner, { repoUrl: url, fullName: 'repocare-samples/nextjs-taskhub', branch: 'main', sourceKind: 'sample' });
+  assert.equal(getOverview(owner).report, null);
+  assert.deepEqual(getOverview(owner).history, []);
+  const run = enqueueAudit(owner, url);
+  const snapshot = getSnapshot(run.id)!;
+  assert.ok(snapshot.contents.length > 0);
+  assert.equal(snapshot.repository.sourceKind, 'sample');
+  assert.equal(run.model, undefined);
+  await executeRun(run.id);
+  const overview = getOverview(owner);
+  assert.equal(overview.report?.runId, run.id);
+  assert.equal(overview.project?.sourceKind, 'sample');
+  assert.equal(overview.report?.agentStatus, 'disabled');
+  assert.ok(overview.report!.checks.length > 0);
+  assert.ok(overview.report!.checks.every(check => check.source === 'rule' && check.evidence.every(entry => !entry.url)));
+  const retry = enqueueAudit(owner, url, 'main', run.id);
+  assert.deepEqual(getSnapshot(retry.id), snapshot);
+  assert.equal(retry.model, undefined);
+});
+
+test('工作区重定向拒绝外站或格式非法的主机头', () => {
+  for (const host of ['evil.com', 'localhost.evil.com', 'localhost:65536', 'localhost@evil.com', 'localhost/path', 'localhost:80,evil.com']) {
+    const response = entry(new NextRequest('http://localhost:3000/workspace', { headers: { host } }));
+    assert.equal(new URL(response.headers.get('location')!).origin, 'http://localhost:3000');
+  }
 });

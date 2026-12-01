@@ -4,7 +4,10 @@ import type { InvestigationTrace } from './investigation';
 import type { PolicyAssessment, PolicyObservation } from './policy';
 import type { ReviewCoverage } from './review-task';
 
-export interface Project { repoUrl: string; branch?: string; fullName: string; updatedAt: string }
+import type { ProjectSourceKind } from './studio';
+import type { GiteeAccountSummary, LocalWorkspaceState, RemoteProvider, WorkspaceBridgeTask } from './zones';
+
+export interface Project { repoUrl: string; branch?: string; fullName: string; updatedAt: string; sourceKind?: ProjectSourceKind; provider?: RemoteProvider; localPath?: string; connectedRepoUrl?: string; sourceSha?: string }
 export interface GitComment { id: number; body: string; url: string; author: string; createdAt: string; updatedAt: string }
 export type IssueCategory = 'bug' | 'feature' | 'question' | 'documentation' | 'performance' | 'compatibility' | 'security' | 'other';
 export type IssuePriority = 'high' | 'medium' | 'low' | 'unknown';
@@ -241,11 +244,70 @@ export interface GitItem { number: number; title: string; body: string; url: str
  * report or GitHub item that supplied its context. Optional for old drafts. */
 export type DraftSource =
   | { type: 'audit-check'; runId: string; checkId: string; checkTitle: string; evidence: Evidence[] }
-  | { type: 'github-item'; kind: 'issue' | 'review'; number: number; reviewId?: string; reviewRevision?: number };
+  | { type: 'github-item'; kind: 'issue' | 'review'; number: number; reviewId?: string; reviewRevision?: number }
+  | { type: 'studio-assistant'; mode: string; title: string }
+  | {
+      type: 'maintenance-patch';
+      taskId: string;
+      patchId: string;
+      verificationArtifactId?: string;
+      verificationPairId?: string;
+      verified: boolean;
+      decisionTitle: string;
+      evidenceSummary: string;
+      issueNumber?: number;
+      prNumber?: number;
+      includeSharedTests?: boolean;
+    }
+  | {
+      type: 'cli-sync';
+      eventId: string;
+      command: string;
+      verified: boolean;
+      decisionTitle: string;
+      evidenceSummary?: string;
+      localHeadSha?: string;
+    }
+  | {
+      type: 'local-bridge';
+      rootName: string;
+      localBranch: string;
+      localHeadSha: string;
+      securityScore: number;
+      securityPassed: boolean;
+      verified: boolean;
+      localVerificationId?: string;
+      bridgeTaskId?: string;
+      bridgeBatchId?: string;
+      batchTitle?: string;
+      batchSize?: number;
+      issueNumber?: number;
+      evidenceSummary: string;
+      /** 服务端机械生成的 AI 贡献可信溯源单 Markdown（随 Draft PR 一并附带） */
+      provenanceMarkdown?: string;
+      /** 命中的上游 CODEOWNERS 审阅人列表 */
+      matchedCodeowners?: string[];
+      /** 提交前工程安全门禁摘要 */
+      gateSummary?: string;
+      /** 仓库是否要求 DCO Signed-off-by */
+      dcoRequired?: boolean;
+      /** 若来源于本地已提交 Commit 桥接，记录对应的本地提交 SHA */
+      sourceCommitSha?: string;
+    };
 
 export interface DraftQualityItem { code: string; level: 'blocker' | 'warning' | 'info'; message: string }
 export interface DraftPublication { url?: string; branch?: string; batchId?: string; state?: 'open' | 'closed' | 'merged' | 'comment'; checkedAt?: string; mergeSha?: string; verification?: 'not-verified' | 'passed' | 'needs-attention'; verificationRunId?: string }
 export interface Draft { policyRevision?: number; investigation?: InvestigationTrace; id: string; kind: 'file' | 'issue' | 'review'; repoUrl: string; runId?: string; number?: number; path?: string; baseSha: string; before: string; content: string; title: string; status: 'draft' | 'publishing' | 'published' | 'uncertain'; revision: number; createdAt: string; publishedUrl?: string; source?: DraftSource; branch?: string; archived?: boolean; previousDraftId?: string; publication?: DraftPublication }
 export interface Usage { calls: number; inputTokens: number; outputTokens: number; failures: number }
-export interface Workbench { project: Project | null; runs: AuditRun[]; drafts: Draft[]; usage: Usage; github: { login: string; canWrite: boolean } | null }
+export interface Workbench {
+  project: Project | null;
+  remoteProject?: Project | null;
+  localProject?: LocalWorkspaceState | null;
+  activeBridge?: WorkspaceBridgeTask | null;
+  runs: AuditRun[];
+  drafts: Draft[];
+  usage: Usage;
+  github: { login: string; canWrite: boolean } | null;
+  gitee?: GiteeAccountSummary | null;
+}
 export interface SnapshotRecord { runId: string; snapshot: RepoSnapshot }

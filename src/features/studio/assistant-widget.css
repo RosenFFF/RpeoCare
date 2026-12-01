@@ -1,0 +1,1345 @@
+/* 全站品牌桌宠 CareCore、环形扇面星盘与问答对话舱样式
+ * 严格遵循 appearance.css 亮/暗青瓷与暖灰石设计令牌，零外部紫蓝渐变 */
+
+/* 拖拽飞行星尘尾迹全屏画布 */
+.cs-mascot-trail-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 44;
+}
+
+/* 桌宠定位锚点（全页面可拖动） */
+.cs-mascot-anchor,
+.cs-mascot-trigger,
+.cs-mascot-stage {
+  width: 52px;
+  height: 52px;
+}
+
+.cs-mascot-anchor {
+  position: fixed;
+  z-index: 49;
+  user-select: none;
+  touch-action: none;
+}
+
+.cs-mascot-anchor.is-dragging {
+  z-index: 54;
+}
+
+.cs-mascot-trigger {
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.cs-mascot-anchor.is-dragging .cs-mascot-trigger {
+  cursor: grabbing;
+}
+
+.cs-mascot-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+/* 视觉舞台内的指针事件由外层拖拽按钮接收 */
+.cs-mascot-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 0.14s ease-out;
+}
+
+.cs-mascot-stage * {
+  pointer-events: none;
+}
+
+.cs-mascot-stage.is-compact {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.cs-mascot-svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--ink) 20%, transparent));
+}
+
+.cs-mascot-trigger .cs-mascot-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.cs-mascot-stage.is-compact .cs-mascot-svg {
+  filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--ink) 16%, transparent));
+}
+
+/* 静态投影，拖拽时减淡 */
+.cs-mascot-shadow {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: 30px;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--accent-strong) 42%, transparent) 0%,
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.cs-mascot-stage.is-dragging .cs-mascot-shadow {
+  transform: translateX(-50%) scale(1.22);
+  opacity: 0.45;
+}
+
+/* 待机时视线居中，覆盖上一次交互留下的内联偏移 */
+.cs-mascot-stage.is-idle .cs-mascot-gaze {
+  transform: none !important;
+}
+
+.cs-mascot-stage.is-hover .cs-mascot-body-group {
+  transform: translateY(-1.5px) scale(1.02);
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.cs-mascot-stage.is-fan .cs-mascot-body-group {
+  transform: scale(1.03);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 陀螺仪双星环顺逆旋转 */
+.cs-mascot-orbit-outer,
+.cs-mascot-orbit-inner {
+  transform-box: view-box;
+  transform-origin: 40px 40px;
+}
+
+.cs-mascot-stage.is-fan .cs-mascot-orbit-outer {
+  animation: carecoreOrbitCW 14s linear infinite;
+}
+
+.cs-mascot-stage.is-busy .cs-mascot-orbit-outer {
+  animation: carecoreOrbitCW 6s linear infinite;
+}
+
+.cs-mascot-stage.is-busy .cs-mascot-orbit-inner {
+  animation: carecoreOrbitCCW 9s linear infinite;
+}
+
+/* 思考中声波条 */
+.cs-mascot-eq rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: carecoreEqWave 0.68s ease-in-out infinite alternate;
+}
+
+.cs-mascot-eq rect:nth-child(2) {
+  animation-delay: 0.14s;
+}
+.cs-mascot-eq rect:nth-child(3) {
+  animation-delay: 0.28s;
+}
+.cs-mascot-eq rect:nth-child(4) {
+  animation-delay: 0.42s;
+}
+
+/* 离子喷口尾焰：仅在拖拽中或激活瞬态显现 */
+.cs-mascot-thruster {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 40px 62px;
+  transition: opacity 0.15s ease;
+}
+
+.cs-mascot-stage.is-dragging .cs-mascot-thruster {
+  opacity: 1;
+  animation: carecoreThrusterFlicker 0.14s ease-in-out infinite alternate;
+}
+
+.cs-mascot-stage.is-dragging .cs-mascot-svg {
+  filter: drop-shadow(0 14px 22px color-mix(in srgb, var(--accent-strong) 34%, transparent));
+}
+
+/* 悬停或扇盘打开时的提示轻胶囊（默认隐藏，避免平时遮挡视口） */
+.cs-mascot-badge {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%) scale(0.94);
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: color-mix(in srgb, var(--surface) 94%, var(--accent-soft));
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--ink) 35%, transparent);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.cs-mascot-anchor.is-left-tip .cs-mascot-badge {
+  right: calc(100% + 8px);
+}
+
+.cs-mascot-anchor.is-right-tip .cs-mascot-badge {
+  left: calc(100% + 8px);
+}
+
+.cs-mascot-anchor:hover .cs-mascot-badge,
+.cs-mascot-anchor:focus-within .cs-mascot-badge,
+.cs-mascot-anchor.is-dragging .cs-mascot-badge {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+
+/* 星盘展开后隐藏侧边轻胶囊，防止横向胶囊穿过卫星节点与标签 */
+.cs-mascot-anchor.is-fan-open .cs-mascot-badge {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-50%) scale(0.92);
+}
+
+/* 桌宠扇盘打开且处于非默认位置时显示的一键归位胶囊 */
+.cs-mascot-reset-pill {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--ink) 24%, transparent);
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.cs-mascot-reset-pill:hover {
+  color: var(--accent-strong);
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+}
+
+/* ===========================
+ * 自适应环形 / 扇形星盘菜单
+ * =========================== */
+.cs-radial-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cs-radial-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--bg) 28%, transparent);
+  backdrop-filter: blur(2.5px);
+  animation: carecoreFadeIn 0.18s ease forwards;
+}
+
+.cs-radial-svg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cs-radial-track-arc {
+  fill: none;
+  stroke: var(--accent-border);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  opacity: 0.9;
+  animation: carecoreFadeIn 0.22s ease forwards;
+}
+
+.cs-radial-track-arc.is-outer {
+  stroke: var(--border-strong);
+  stroke-dasharray: 3 6;
+  opacity: 0.65;
+}
+
+.cs-radial-spoke {
+  stroke: var(--accent-border);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+  opacity: 0.55;
+  transition: stroke 0.15s ease, stroke-width 0.15s ease, opacity 0.15s ease;
+}
+
+.cs-radial-spoke.is-hot {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-dasharray: none;
+  opacity: 0.98;
+}
+
+.cs-radial-menu {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 单个扇形节点：由中心原点弹簧射出展开 */
+.cs-radial-node {
+  position: fixed;
+  pointer-events: auto;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  margin-top: -26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(var(--tx), var(--ty)) scale(1);
+  animation: carecoreRadialPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation-delay: var(--delay, 0ms);
+}
+
+.cs-radial-node:focus-visible {
+  outline: none;
+}
+
+.cs-radial-orb {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 94%, var(--accent-soft));
+  color: var(--ink);
+  box-shadow:
+    0 12px 26px -8px color-mix(in srgb, var(--ink) 30%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 55%, transparent);
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.18s ease;
+}
+
+/* 主高亮核心按钮：AI 代码问答 */
+.cs-radial-node.is-primary-orb .cs-radial-orb {
+  width: 54px;
+  height: 54px;
+  border-color: var(--accent);
+  background: var(--action);
+  color: var(--on-action);
+  box-shadow:
+    0 14px 28px -8px color-mix(in srgb, var(--accent-strong) 58%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.cs-radial-node:hover .cs-radial-orb,
+.cs-radial-node:focus-visible .cs-radial-orb {
+  transform: scale(1.13);
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  box-shadow:
+    0 14px 28px -8px color-mix(in srgb, var(--accent) 42%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.cs-radial-node.is-primary-orb:hover .cs-radial-orb,
+.cs-radial-node.is-primary-orb:focus-visible .cs-radial-orb {
+  background: var(--action-hover);
+  color: var(--on-action);
+}
+
+/* 扇形图标旁的智能方位微标签胶囊 */
+.cs-radial-caption {
+  position: absolute;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--ink) 26%, transparent);
+  transition: border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.cs-radial-node.is-primary-orb .cs-radial-caption {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.cs-radial-node:hover .cs-radial-caption,
+.cs-radial-node:focus-visible .cs-radial-caption {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.cs-radial-node.is-label-bottom .cs-radial-caption {
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cs-radial-node.is-label-top .cs-radial-caption {
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cs-radial-node.is-label-left .cs-radial-caption {
+  right: 58px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.cs-radial-node.is-label-right .cs-radial-caption {
+  left: 58px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* ===========================
+ * 伴随式问答对话舱样式（青瓷釉韵磨砂质感）
+ * =========================== */
+.cs-assistant-panel {
+  position: fixed;
+  z-index: 50;
+  width: min(420px, calc(100vw - 24px));
+  height: min(584px, calc(100vh - 84px));
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  backdrop-filter: blur(20px) saturate(1.22);
+  -webkit-backdrop-filter: blur(20px) saturate(1.22);
+  border: 1px solid color-mix(in srgb, var(--accent-border) 62%, var(--border-strong));
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 70%, transparent),
+    0 28px 64px -18px color-mix(in srgb, var(--ink) 32%, transparent),
+    0 6px 18px -6px color-mix(in srgb, var(--ink) 12%, transparent);
+  animation: carecoreChatReveal 0.22s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+
+.cs-assistant-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 2px;
+  border-radius: 0 0 99px 99px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.78;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cs-assistant-panel.is-expanded {
+  width: min(600px, calc(100vw - 32px));
+  height: min(690px, calc(100vh - 76px));
+}
+
+.cs-assistant-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-tint) 68%, var(--surface)),
+    color-mix(in srgb, var(--surface) 95%, transparent)
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+}
+
+.cs-assistant-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cs-assistant-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cs-assistant-avatar-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--accent-border);
+  background: radial-gradient(
+    circle at 35% 30%,
+    var(--surface),
+    color-mix(in srgb, var(--accent-soft) 85%, var(--surface))
+  );
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.cs-assistant-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.cs-assistant-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cs-assistant-subbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+}
+
+.cs-assistant-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--surface));
+  border: 1px solid var(--accent-border);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cs-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 24%, transparent);
+}
+
+.cs-assistant-project-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-family: var(--font-mono, monospace);
+  color: var(--muted);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cs-assistant-project-tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-assistant-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cs-assistant-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.cs-assistant-icon-btn:hover {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+}
+
+.cs-assistant-icon-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* 对话消息滚屏区 */
+.cs-assistant-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 15px 15px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: color-mix(in srgb, var(--bg) 74%, var(--surface));
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* 简洁优雅欢迎卡（仅空会话态呈现，提问后让位给对话流） */
+.cs-assistant-hero {
+  margin-block: auto;
+  padding: 14px;
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--accent-border) 55%, var(--line));
+  background: linear-gradient(
+    165deg,
+    var(--surface) 0%,
+    color-mix(in srgb, var(--accent-tint) 58%, var(--surface)) 100%
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 8px 22px -14px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.cs-assistant-hero-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cs-assistant-hero-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--action);
+  color: var(--on-action);
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--accent-strong) 45%, transparent);
+}
+
+.cs-assistant-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cs-assistant-hero-copy strong {
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.cs-assistant-hero-copy span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.cs-assistant-sample-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cs-assistant-sample-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.cs-assistant-sample-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.cs-assistant-sample-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cs-assistant-prompt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cs-assistant-prompt-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.cs-assistant-prompt-card:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--surface) 78%, var(--accent-tint));
+  transform: translateY(-1.5px);
+}
+
+.cs-assistant-prompt-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cs-assistant-prompt-badge {
+  display: inline-flex;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.65rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  border: 1px solid color-mix(in srgb, var(--accent-border) 70%, transparent);
+}
+
+.cs-assistant-prompt-text {
+  font-size: 0.74rem;
+  font-weight: 550;
+  line-height: 1.42;
+  color: var(--ink);
+}
+
+.cs-assistant-shortcut-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  flex-wrap: wrap;
+}
+
+.cs-assistant-shortcut-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--subtle);
+  flex-shrink: 0;
+}
+
+.cs-assistant-shortcut-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cs-assistant-shortcut-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 0.69rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.cs-assistant-shortcut-pill:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+/* 消息气泡与状态 */
+.cs-assistant-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-width: 92%;
+}
+
+.cs-assistant-msg.is-user {
+  align-self: flex-end;
+}
+
+.cs-assistant-msg.is-bot {
+  align-self: flex-start;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cs-assistant-bot-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding-left: 2px;
+}
+
+.cs-assistant-bot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.cs-assistant-bubble {
+  padding: 11px 13px;
+  border-radius: 14px;
+  font-size: 0.82rem;
+  line-height: 1.62;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.cs-assistant-msg.is-user .cs-assistant-bubble {
+  background: var(--action);
+  border: 1px solid color-mix(in srgb, var(--action) 85%, var(--accent));
+  color: var(--on-action);
+  border-bottom-right-radius: 4px;
+  box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.cs-assistant-msg.is-bot .cs-assistant-bubble {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-top-left-radius: 4px;
+  box-shadow: 0 6px 18px -12px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.cs-assistant-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.cs-thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cs-thinking-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: carecoreDotPulse 1.1s ease-in-out infinite;
+}
+
+.cs-thinking-dots i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.cs-thinking-dots i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+.cs-assistant-bubble h1,
+.cs-assistant-bubble h2,
+.cs-assistant-bubble h3,
+.cs-assistant-bubble h4 {
+  margin: 8px 0 4px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.38;
+}
+
+.cs-assistant-bubble h1 {
+  font-size: 0.92rem;
+}
+
+.cs-assistant-bubble h2 {
+  font-size: 0.86rem;
+}
+
+.cs-assistant-bubble h3,
+.cs-assistant-bubble h4 {
+  font-size: 0.81rem;
+  color: var(--accent-strong);
+}
+
+.cs-assistant-bubble blockquote {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-left: 2.5px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--accent-tint) 68%, var(--surface));
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.cs-assistant-bubble blockquote p {
+  margin: 0;
+}
+
+.cs-assistant-bubble ul,
+.cs-assistant-bubble ol {
+  margin: 4px 0 7px;
+  padding-left: 17px;
+}
+
+.cs-assistant-bubble li {
+  margin: 2px 0;
+}
+
+.cs-assistant-bubble p {
+  margin: 0 0 7px;
+}
+
+.cs-assistant-bubble p:last-child {
+  margin-bottom: 0;
+}
+
+.cs-assistant-bubble pre {
+  margin: 7px 0;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  max-width: 100%;
+  white-space: pre;
+  overflow-x: auto;
+  overflow-y: hidden;
+  font-size: 0.73rem;
+}
+
+.cs-assistant-bubble code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.76rem;
+}
+
+.cs-assistant-bubble :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.cs-assistant-telemetry {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-tint) 65%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent-border) 60%, transparent);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-assistant-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cs-assistant-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  border-left: 2.5px solid var(--accent);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.69rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.cs-assistant-ref-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+.cs-assistant-actions-box {
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface) 80%, var(--accent-tint));
+  border: 1px solid color-mix(in srgb, var(--accent-border) 55%, var(--line));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cs-assistant-actions-label {
+  font-size: 0.69rem;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+
+.cs-assistant-actions-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cs-assistant-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  background: var(--surface);
+  color: var(--accent-strong);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.cs-assistant-action-btn:hover {
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+/* 底部一体化玻璃悬浮输入坞 */
+.cs-assistant-footer {
+  padding: 10px 13px 12px;
+  background: color-mix(in srgb, var(--surface) 90%, var(--bg));
+  border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.cs-assistant-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: 0 4px 14px -8px color-mix(in srgb, var(--ink) 20%, transparent);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cs-assistant-composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.cs-assistant-textarea {
+  width: 100%;
+  min-height: 40px;
+  max-height: 110px;
+  padding: 2px 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.82rem;
+  line-height: 1.48;
+  resize: none;
+}
+
+.cs-assistant-textarea:focus {
+  outline: none;
+}
+
+.cs-assistant-textarea::placeholder {
+  color: var(--subtle);
+}
+
+.cs-assistant-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.cs-assistant-voice-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-assistant-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.cs-assistant-voice-btn:hover,
+.cs-assistant-voice-btn.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.cs-assistant-wave {
+  width: 64px;
+  height: 20px;
+}
+
+.cs-assistant-send-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-assistant-kbd-hint {
+  font-size: 0.67rem;
+  color: var(--subtle);
+  white-space: nowrap;
+}
+
+.cs-assistant-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: none;
+  background: var(--action);
+  color: var(--on-action);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+.cs-assistant-send-btn:hover:not(:disabled) {
+  background: var(--action-hover);
+  transform: translateY(-0.5px);
+}
+
+.cs-assistant-send-btn.is-stop {
+  background: var(--error);
+  color: #ffffff;
+}
+
+.cs-assistant-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ===========================
+ * 关键帧动画与移动/无障碍降级
+ * =========================== */
+@keyframes carecoreOrbitCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes carecoreOrbitCCW {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes carecoreEqWave {
+  from {
+    transform: scaleY(0.45);
+  }
+  to {
+    transform: scaleY(1.12);
+  }
+}
+
+@keyframes carecoreThrusterFlicker {
+  from {
+    transform: scaleY(0.85);
+    opacity: 0.82;
+  }
+  to {
+    transform: scaleY(1.14);
+    opacity: 1;
+  }
+}
+
+@keyframes carecoreRadialPop {
+  from {
+    opacity: 0;
+    transform: translate(0px, 0px) scale(0.32);
+  }
+  to {
+    opacity: 1;
+    transform: translate(var(--tx), var(--ty)) scale(1);
+  }
+}
+
+@keyframes carecoreChatReveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes carecoreFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes carecoreDotPulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@media (max-width: 540px) {
+  .cs-mascot-badge {
+    display: none;
+  }
+
+  .cs-assistant-panel,
+  .cs-assistant-panel.is-expanded {
+    right: 12px;
+    left: 12px;
+    bottom: 14px;
+    top: auto;
+    width: auto;
+    max-width: calc(100vw - 24px);
+    height: min(560px, calc(100vh - 80px));
+  }
+
+  .cs-assistant-sample-row,
+  .cs-assistant-prompt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cs-assistant-kbd-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-mascot-stage,
+  .cs-mascot-body-group,
+  .cs-mascot-shadow,
+  .cs-mascot-orbit-outer,
+  .cs-mascot-orbit-inner,
+  .cs-mascot-eq rect,
+  .cs-mascot-thruster,
+  .cs-radial-backdrop,
+  .cs-radial-track-arc,
+  .cs-radial-node,
+  .cs-thinking-dots i,
+  .cs-assistant-panel {
+    animation: none !important;
+    transition: none !important;
+  }
+}

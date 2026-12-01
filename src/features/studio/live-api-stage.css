@@ -1,0 +1,462 @@
+.las-root,
+.larch-root {
+  --las-toolbar-height: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.las-topbar,
+.larch-topbar,
+.larch-launch-bar,
+.las-sim-header,
+.las-res-head,
+.larch-hotspots-head {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-width: 0;
+  min-height: var(--las-toolbar-height);
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.las-topbar,
+.larch-topbar,
+.larch-launch-bar {
+  padding-inline: 0;
+}
+
+.las-topbar-left,
+.las-ep-info,
+.las-ep-actions,
+.las-sim-target,
+.las-sim-presets,
+.las-res-badges,
+.larch-launch-info,
+.larch-security-strip,
+.larch-security-badges,
+.larch-hotspot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.las-capsule-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+}
+
+.las-capsule-btn,
+.las-btn,
+.las-source-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(11px, 0.76rem);
+  font-weight: 550;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.las-capsule-btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.las-capsule-btn:hover,
+.las-btn:hover:not(:disabled),
+.las-source-jump:hover,
+.las-capsule-btn.is-active,
+.las-btn.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.las-btn-primary,
+.las-btn-primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.las-btn-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.las-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.las-root :is(button, input, textarea):focus-visible,
+.larch-root .las-btn:focus-visible,
+.larch-root .las-capsule-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.las-ep-list,
+.las-simulator,
+.larch-constellation-box,
+.larch-hotspots {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.las-ep-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 40px;
+  padding: 5px 10px;
+}
+
+.las-ep-row + .las-ep-row {
+  border-top: 1px solid var(--line);
+}
+
+.las-ep-row.is-selected {
+  background: var(--surface-subtle);
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.las-ep-info {
+  flex: 1 1 240px;
+}
+
+.las-ep-path,
+.las-source-jump,
+.las-sim-target code,
+.las-flow-copy small,
+.las-mono-input,
+.las-mono-textarea,
+.las-res-pre,
+.las-params code,
+.larch-hotspot-top code {
+  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.las-ep-path,
+.las-sim-target code,
+.larch-hotspot-top code {
+  font-size: max(11px, 0.79rem);
+  font-weight: 600;
+}
+
+.las-source-jump {
+  min-height: 24px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: max(11px, 0.72rem);
+}
+
+.las-ep-summary,
+.las-sim-note,
+.las-openapi-hint,
+.las-mermaid-loading,
+.las-empty-box {
+  color: var(--muted);
+  font-size: max(11px, 0.76rem);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.las-ep-summary {
+  max-width: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.las-badge,
+.las-method-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: max(11px, 0.72rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.las-method-badge {
+  justify-content: center;
+  min-width: 48px;
+  font-family: var(--font-mono, monospace);
+}
+
+.las-method-badge.is-get,
+.las-badge.is-accent { color: var(--accent-strong); }
+.las-badge.is-ok { color: var(--success); }
+.las-method-badge:is(.is-post, .is-put, .is-patch) { color: var(--success); }
+.las-method-badge.is-delete,
+.las-badge.is-err { color: var(--error); }
+.las-badge.is-warn { color: var(--warning); }
+
+.las-sim-note,
+.las-openapi-hint {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--surface-subtle);
+}
+
+.las-flow-box,
+.las-io-grid,
+.las-params {
+  border-top: 1px solid var(--line);
+}
+
+.las-flow-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.las-flow-step {
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.las-flow-step + .las-flow-step {
+  border-inline-start: 1px solid var(--line);
+}
+
+.las-flow-node,
+.las-breach-copy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.las-flow-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.las-flow-node.is-green .las-flow-dot { background: var(--success); }
+.las-flow-node.is-review .las-flow-dot { background: var(--warning); }
+
+.las-flow-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.las-flow-copy strong {
+  font-size: max(11px, 0.75rem);
+  font-weight: 600;
+}
+
+.las-flow-copy small {
+  color: var(--muted);
+  font-size: max(11px, 0.71rem);
+}
+
+.las-breach-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-top: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+  font-size: max(11px, 0.76rem);
+}
+
+.las-breach-copy { flex: 1 1 220px; overflow-wrap: anywhere; }
+.las-breach-copy svg { flex: none; color: var(--warning); }
+
+.las-io-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.las-pane { min-width: 0; }
+.las-pane + .las-pane { border-inline-start: 1px solid var(--line); }
+
+.las-field-head,
+.las-response-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: var(--las-toolbar-height);
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: max(11px, 0.76rem);
+  font-weight: 600;
+}
+
+.las-field-head span {
+  color: var(--muted);
+  font-size: max(11px, 0.71rem);
+  font-weight: 400;
+}
+
+.las-mono-input,
+.las-mono-textarea,
+.las-res-pre {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: max(11px, 0.77rem);
+  line-height: 1.5;
+}
+
+.las-mono-input + .las-field-head {
+  border-top: 1px solid var(--line);
+}
+
+.las-root :is(.las-mono-input, .las-mono-textarea):focus-visible {
+  outline-offset: -2px;
+}
+
+.las-mono-textarea { min-height: 100px; resize: vertical; }
+.las-res-pre { max-height: 260px; overflow: auto; white-space: pre-wrap; }
+
+.las-params {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: max(11px, 0.75rem);
+}
+
+.las-params caption {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-weight: 600;
+}
+
+.las-params th,
+.las-params td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.las-params thead { background: var(--surface-subtle); color: var(--muted); }
+.las-params tr + tr,
+.las-params tbody { border-top: 1px solid var(--line); }
+
+.las-empty-box,
+.las-mermaid-loading {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+}
+
+.larch-launch-info,
+.larch-hotspots-head-title {
+  font-size: max(11px, 0.82rem);
+}
+
+.larch-constellation-box {
+  height: 420px;
+  overflow: hidden;
+}
+
+.larch-security-strip {
+  justify-content: space-between;
+  min-height: var(--las-toolbar-height);
+  border-bottom: 1px solid var(--line);
+}
+
+.larch-hotspots-head-title,
+.larch-hotspot-top,
+.larch-hotspot-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.larch-hotspots-head-title { font-weight: 600; }
+.larch-hotspots-grid { display: grid; gap: 1px; background: var(--line); }
+
+.larch-hotspot-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--surface);
+}
+
+.larch-hotspot-top { flex: 1 1 160px; min-width: 0; }
+.larch-hotspot-metrics {
+  color: var(--muted);
+  font-size: max(11px, 0.75rem);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .las-io-grid { grid-template-columns: minmax(0, 1fr); }
+  .las-pane + .las-pane { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .las-flow-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .las-flow-step:nth-child(odd) { border-inline-start: 0; }
+  .las-flow-step:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
+
+@media (max-width: 640px) {
+  .las-ep-summary { max-width: 100%; white-space: normal; }
+  .larch-constellation-box { height: 350px; }
+}

@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, GitBranch, GitFork, MessagesSquare, GitPullRequest, FileCheck2, History, Activity } from 'lucide-react';
+import { ArrowUpRight, GitBranch, KeyRound, LockKeyhole, LogOut, MessagesSquare, GitPullRequest, FileCheck2, History, Activity, UserRound } from 'lucide-react';
 import { api, changed, useWorkbench } from './client';
 import './workbench.css';
+import '../settings/gitee-settings.css';
 
 const statuses = { queued: '排队中', running: '执行中', completed: '完成', failed: '失败', cancelled: '已取消' };
 const checkStatuses = { pass: '通过', needs_attention: '待完善', unknown: '无法判断' };
@@ -64,8 +65,85 @@ export function ProjectOverview() {
 }
 
 export function GithubConnection() {
-  const { data } = useWorkbench(); const [notice, setNotice] = useState(''), [signedIn, setSignedIn] = useState(false);
-  useEffect(() => { void api<{ signedIn: boolean }>('/api/auth/session').then(value => setSignedIn(value.signedIn)).catch(() => {}); }, [data]);
-  return <section className="wb-card wb-github"><div className="wb-section-title"><h2><GitFork size={18} />GitHub 账户</h2><span className="wb-connection-state">{data?.github ? '已连接' : '未连接'}</span></div><p>{data?.github ? `${data.github.login} · ${data.github.canWrite ? '已授权仓库访问，写入取决于仓库权限' : '已登录，尚未授权仓库访问'}` : '连接账户后，可访问私有仓库并发布已确认的改进。'}</p><div className="wb-actions"><a className="button button-secondary" href="/api/auth/github">GitHub 登录</a><a className="wb-authorization-link" href="/api/auth/github?write=1">授权仓库访问与写入<ArrowUpRight size={14} /></a>{signedIn && <button className="button button-secondary" onClick={async () => { try { await api('/api/auth/session', {}, 'DELETE'); changed(); window.location.assign('/?auth=login'); } catch { setNotice('退出失败，请重试。'); } }}>退出登录</button>}</div><p className="wb-github-note">每次发布评论或创建 PR，都会先请你确认。</p>{notice && <p className="wb-error" role="alert">{notice}</p>}</section>;
+  const { data, error } = useWorkbench();
+  const account = data?.github;
+  const [notice, setNotice] = useState('');
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void api<{ signedIn: boolean }>('/api/auth/session').then(session => {
+      if (active) setSignedIn(session.signedIn);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [data]);
+
+  async function signOut() {
+    setNotice('');
+    try {
+      await api('/api/auth/session', {}, 'DELETE');
+      changed();
+      window.location.assign('/?auth=login');
+    } catch {
+      setNotice('退出失败，请重试。');
+    }
+  }
+
+  return (
+    <section className="wb-card wb-github gitee-settings" aria-label="GitHub 授权">
+      <div className="gitee-overview">
+        <header className="gitee-overview-head"><h2>GitHub 授权范围</h2></header>
+        <div className="gitee-modes">
+          <div>
+            <UserRound aria-hidden="true" />
+            <div>
+              <h3>账户登录</h3>
+              <p>使用 GitHub 身份登录 RepoCare。登录时仅请求读取个人资料。</p>
+            </div>
+          </div>
+          <div>
+            <KeyRound aria-hidden="true" />
+            <div>
+              <h3>仓库访问与写入</h3>
+              <p>授权后可读取私有仓库。向有写入权限的仓库发布评论或创建草稿 PR 前，仍需你确认。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <header className="gitee-account-head">
+        <h3>GitHub 账户</h3>
+        {data && (
+          <span className={account ? 'gitee-state is-bound' : 'gitee-state'}>
+            {account ? '已连接' : '未连接'}
+          </span>
+        )}
+      </header>
+      {!data && !error && <p className="gitee-note" role="status">正在读取账户状态…</p>}
+      {account && (
+        <div className="gitee-identity">
+          <span className="gitee-avatar" aria-hidden="true">{account.login.charAt(0).toUpperCase()}</span>
+          <div className="gitee-profile">
+            <strong>@{account.login}</strong>
+            <span>{account.canWrite ? '已授权仓库访问，写入取决于仓库权限。' : '已登录，尚未授权仓库访问。'}</span>
+          </div>
+        </div>
+      )}
+      <div className="gitee-confirm-actions">
+        <a className={account ? 'gitee-button' : 'gitee-button gitee-primary'} href="/api/auth/github">
+          {account ? '重新登录 GitHub' : '使用 GitHub 登录'}<ArrowUpRight size={15} aria-hidden="true" />
+        </a>
+        <a className={account && !account.canWrite ? 'gitee-button gitee-primary' : 'gitee-button'} href="/api/auth/github?write=1">
+          <LockKeyhole size={15} aria-hidden="true" />{account?.canWrite ? '重新授权仓库访问' : '授权仓库访问与写入'}
+        </a>
+        {signedIn && (
+          <button type="button" className="gitee-button" onClick={signOut}>
+            <LogOut size={15} aria-hidden="true" />退出登录
+          </button>
+        )}
+      </div>
+      {error && <p className="gitee-error" role="alert">{error}</p>}
+      {notice && <p className="gitee-error" role="alert">{notice}</p>}
+    </section>
+  );
 }
 

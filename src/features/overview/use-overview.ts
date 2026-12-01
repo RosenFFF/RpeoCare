@@ -32,7 +32,7 @@ export function useOverview() {
     return () => { disposed = true; clearInterval(timer); window.removeEventListener('repocare-project-change', projectChanged); window.removeEventListener('focus', refresh); };
   }, [revision]);
 
-  const repoUrl = overview?.report ? overview.project?.repoUrl : undefined;
+  const repoUrl = overview?.project && overview.project.sourceKind !== 'sample' && overview.project.sourceKind !== 'local' ? overview.project.repoUrl : undefined;
   useEffect(() => {
     let disposed = false, version = 0;
     setCounts(null);

@@ -22,7 +22,7 @@ type Tree = {
 };
 export function assertReadableSource(content: string) {
     if (content.includes('\0')) throw new Error('不能将二进制文件作为源码读取。');
-    if (/(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(content)) throw new Error('文件包含疑似凭据，未向模型提供此文件。');
+    if (/(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[ \t]*\r?\n[A-Za-z0-9+/=:-]+)/.test(content)) throw new Error('文件包含疑似凭据，未向模型提供此文件。');
 }
 export class RepositoryReader {
     private requests = 0;
@@ -139,7 +139,7 @@ export class RepositoryReader {
         }
         const entry = tree.tree.find(file => file.path === path);
         if (!entry || entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) throw new Error('固定目录中没有可读取的普通文件。');
-        if (!/^[a-f0-9]{40}$/.test(entry.sha) || entry.size === undefined || entry.size > limit) throw new Error('PR 对照文件必须是至多 20KB 的普通文本。');
+        if (!/^[a-f0-9]{40}$/.test(entry.sha) || entry.size === undefined || entry.size > limit) throw new Error(`PR 对照文件必须是至多 ${limit / 1000}KB 的普通文本。`);
         const key = `blob:${entry.sha}`;
         if (cache[key] === undefined) {
             const blob = await this.api<{ content: string; encoding: string; size: number }>(`/git/blobs/${entry.sha}`);
@@ -166,6 +166,49 @@ export class RepositoryReader {
             task.evidence.push({ id, kind, label, excerpt: shortened, url, commitSha: task.commitSha!, capturedAt: new Date().toISOString() });
         }
         return id;
+    }
+    async search(query: string, pathPrefix = '', maxResults = 8) {
+        const needle = query.trim().toLowerCase();
+        if (!needle) throw new Error('搜索词不能为空。');
+        const { tree, truncated } = await this.tree();
+        const tokens = needle.split(/[^\p{L}\d]+/u).filter(Boolean);
+        const candidates = tree.filter(entry => entry.path.startsWith(pathPrefix)).map(entry => {
+            const path = entry.path.toLowerCase();
+            const score = tokens.filter(token => path.includes(token)).length;
+            const cached = this.claim.internal.cache['blob:' + entry.sha] !== undefined;
+            const source = /\.(?:[cm]?[jt]sx?|pyi?|go|rs|java|kt|cs|cpp|c|h|rb|php|vue|svelte|md|rst|txt|json|toml|ya?ml)$/i.test(path);
+            return { entry, score, cached, source };
+        }).sort((left, right) => right.score - left.score || Number(right.cached) - Number(left.cached) || left.entry.path.localeCompare(right.entry.path));
+        const pathMatches = candidates.filter(candidate => candidate.score).slice(0, maxResults).map(candidate => candidate.entry.path);
+        const matches: { path: string; line: number; excerpt: string; evidenceId: string }[] = [];
+        let reads = 0, searchedFiles = 0;
+        for (const { entry, score, cached, source } of candidates) {
+            this.signal.throwIfAborted();
+            if (!['100644', '100755'].includes(entry.mode) || entry.type !== 'blob' || (entry.size ?? (cached ? 0 : Infinity)) > 120000) continue;
+            if (!cached && (!(score || source) || reads >= 12)) continue;
+            if (!cached) reads++;
+            let content: string;
+            try {
+                if (cached) {
+                    repositoryPath(entry.path);
+                    content = this.claim.internal.cache['blob:' + entry.sha];
+                    if (Buffer.byteLength(content) > 120000) continue;
+                    assertReadableSource(content);
+                } else content = (await this.file(entry.path)).content;
+            }
+            catch { this.signal.throwIfAborted(); continue; }
+            searchedFiles++;
+            for (const [index, line] of content.split('\n').entries()) {
+                const at = line.toLowerCase().indexOf(needle);
+                if (at < 0) continue;
+                const excerpt = line.slice(Math.max(0, at - 80), at + needle.length + 160).trimEnd();
+                const evidenceId = this.evidence('file', entry.path + ':' + (index + 1), excerpt);
+                matches.push({ path: entry.path, line: index + 1, excerpt, evidenceId });
+                if (matches.length === maxResults) break;
+            }
+            if (matches.length === maxResults) break;
+        }
+        return { matches, pathMatches, searchedFiles, truncatedTree: truncated };
     }
     async read(path: string, startLine = 1) {
         const file = await this.file(path), lines = file.content.split('\n');

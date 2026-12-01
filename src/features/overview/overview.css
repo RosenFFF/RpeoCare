@@ -1,31 +1,850 @@
-.overview-empty{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px;padding:48px 20px;color:var(--muted)}
-.overview-empty h1{font-size:clamp(24px,3vw,34px);font-weight:550;letter-spacing:-.6px;color:var(--ink);margin:0}
-.overview-empty p{max-width:460px;font-size:14px;line-height:1.9;margin:0}
-.overview-empty-icon{display:grid;place-items:center;width:64px;height:64px;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--accent);margin-bottom:8px}
-.overview-empty .button{margin-top:8px}
-.overview-run-status{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border:1px solid var(--line);border-radius:10px;background:var(--accent-tint);font-size:12px;margin-bottom:20px;line-height:1.7}
-.overview-run-status a{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;color:var(--accent)}
-.overview-data-note{font-size:11px;color:var(--muted);line-height:1.9;margin:12px 0 20px}
-.overview-data-note button{font:inherit;color:var(--accent);margin-left:12px;cursor:pointer;text-decoration:underline}
-.overview-journey{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:15px;margin:0 0 24px;padding:17px 18px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-decoration:none;transition:border-color 150ms ease,background 150ms ease}
-.overview-journey:hover{border-color:var(--accent-border);background:color-mix(in srgb,var(--accent-tint) 38%,var(--surface))}
-.overview-journey-icon{display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--line);border-radius:9px;background:var(--surface-subtle);color:var(--accent)}
-.overview-journey>div>span{color:var(--subtle);font-size:10px}
-.overview-journey h2{margin:3px 0 0;font-size:14px;line-height:1.4}
-.overview-journey p{margin:4px 0 0;color:var(--muted);font-size:11px;line-height:1.6}
-.overview-journey-action{display:inline-flex;align-items:center;gap:7px;color:var(--accent);font-size:11px;white-space:nowrap}
-.overview-journey.is-passed .overview-journey-icon{border-color:color-mix(in srgb,var(--success) 30%,var(--line));background:color-mix(in srgb,var(--success) 9%,var(--surface));color:var(--success)}
-.overview-journey.is-review .overview-journey-icon{border-color:var(--accent-border);background:var(--accent-tint);color:var(--accent)}
-.overview-journey.is-blocked .overview-journey-icon{border-color:color-mix(in srgb,var(--warning) 30%,var(--line));background:var(--warning-bg);color:var(--warning)}
-.overview-journey.is-active{border-color:var(--accent-border);background:color-mix(in srgb,var(--accent-tint) 52%,var(--surface))}
-.view-overview .task-icon.pass,.view-overview .status-tag.pass{background:var(--success-bg);color:var(--success)}
-.view-overview .task-icon.unknown,.view-overview .status-tag.unknown{background:var(--surface-subtle);color:var(--muted)}
-.view-overview .task-icon.attention,.view-overview .status-tag.attention{background:var(--warning-bg);color:var(--warning)}
-.care-intro>p,.care-trust,.repo-heading h3,.repo-heading>div>span,.overview-heading p{overflow-wrap:anywhere}
-.care-exhibit-heading>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.care-mode{flex-shrink:0}
-.repo-heading>div{min-width:0}
-@media(max-width:600px){.overview-run-status{align-items:flex-start;flex-direction:column;gap:8px}.overview-empty{padding:30px 8px}.care-exhibit-heading{inset:18px 14px auto}.overview-journey{grid-template-columns:40px minmax(0,1fr)}.overview-journey-action{grid-column:2;white-space:normal}}
+/* ==========================================================================
+   项目概览（/overview）：极简高质感启动舱、四联核心脉搏条与真实研发痛点直通车
+   ========================================================================== */
 
-.repo-next-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:14px}
-.oi-loading{height:620px;border:1px solid var(--line);border-radius:14px;background:var(--surface);display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.overview-empty {
+  min-height: 58vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 16px;
+  padding: 48px 20px;
+  color: var(--muted);
+}
+
+.overview-empty h1 {
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.7px;
+  color: var(--ink);
+  margin: 0;
+}
+
+.overview-empty p {
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 1.8;
+  margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   空工作区：极简大气双卡片启动舱（1秒内置工程 vs 连接 GitHub 仓库）
+   -------------------------------------------------------------------------- */
+.ov-launch-shell {
+  padding: clamp(20px, 3vw, 36px) 0 28px;
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.ov-launch-header {
+  margin-bottom: 28px;
+}
+
+.ov-launch-header h1 {
+  margin: 12px 0 10px;
+  font-size: clamp(28px, 3.4vw, 42px);
+  font-weight: 660;
+  letter-spacing: -1.3px;
+  line-height: 1.22;
+  color: var(--ink);
+}
+
+.ov-launch-header p {
+  margin: 0;
+  max-width: 640px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.ov-disconnected {
+  display: grid;
+  gap: clamp(14px, 1.6vw, 22px);
+  padding-top: 0;
+}
+
+.ov-disconnected .ov-launch-header,
+.ov-disconnected .ov-launch-header h1 {
+  margin: 0;
+}
+
+.ov-disconnected .ov-launch-header h1 {
+  font-size: clamp(28px, 2.6vw, 36px);
+}
+
+.ov-disconnected > .project-connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 32px;
+  width: 100%;
+  padding: clamp(16px, 2vw, 24px);
+  border-radius: 18px;
+  scroll-margin-top: 88px;
+}
+
+.ov-disconnected .project-connection-title {
+  flex: 1 1 auto;
+  gap: 12px;
+  margin: 0;
+}
+
+.ov-disconnected .project-connection-title h2 {
+  font-size: 18px;
+}
+
+.ov-disconnected .repo-chooser {
+  flex: 3 1 24rem;
+}
+
+.ov-disconnected .repo-manual {
+  gap: 6px;
+  padding: 0;
+}
+
+.ov-disconnected .repo-address-row :is(input, button) {
+  min-height: 44px;
+}
+
+.ov-disconnected .care-showcase {
+  min-height: 0;
+  border-radius: 16px;
+}
+
+.ov-disconnected .care-intro h2 {
+  font-size: clamp(24px, 2vw, 30px);
+  margin-block: 16px 8px;
+}
+
+.ov-disconnected .care-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.ov-disconnected .care-detail-number {
+  gap: 5px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+.ov-disconnected .care-detail p,
+.ov-disconnected .care-detail-actions {
+  grid-column: 1 / -1;
+  min-height: 0;
+  margin: 0;
+}
+
+.ov-disconnected .care-detail a.care-primary-link {
+  min-height: 44px;
+  padding-inline: 0;
+  background: transparent;
+  color: var(--accent-strong);
+}
+
+.ov-disconnected .care-detail a.care-primary-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 1021px) {
+  .ov-disconnected .care-stage {
+    height: clamp(300px, 24vw, 352px);
+    min-height: 300px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ov-disconnected .repo-address-row input {
+    font-size: 16px;
+  }
+}
+
+.ov-launch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.ov-launch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: clamp(26px, 3vw, 36px);
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  min-width: 0;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease,
+    background 180ms ease;
+}
+
+.ov-launch-card:hover:not(:disabled) {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 20px 44px -24px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.ov-launch-card.is-primary {
+  border-color: var(--accent-border);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent-tint) 75%, var(--surface)) 0%,
+    var(--surface) 72%
+  );
+}
+
+.ov-launch-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.ov-launch-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.ov-launch-icon.is-accent {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ov-launch-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.ov-launch-card strong {
+  font-size: clamp(18px, 1.8vw, 22px);
+  font-weight: 640;
+  line-height: 1.38;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.ov-launch-card p {
+  margin: 0 0 24px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--muted);
+  max-width: 440px;
+}
+
+.ov-launch-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--accent-strong);
+}
+
+/* --------------------------------------------------------------------------
+   首次体检运行阻塞提示卡片
+   -------------------------------------------------------------------------- */
+.ov-running-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(28px, 4vw, 44px);
+  margin-bottom: 24px;
+  border-radius: 20px;
+  border: 1px solid var(--accent-border);
+  background: linear-gradient(
+    135deg,
+    var(--accent-tint) 0%,
+    var(--surface) 80%
+  );
+}
+
+.ov-running-copy {
+  min-width: 0;
+}
+
+.ov-running-copy h1 {
+  margin: 12px 0 10px;
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 650;
+  letter-spacing: -0.8px;
+}
+
+.ov-running-copy p {
+  margin: 0 0 22px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--muted);
+  max-width: 560px;
+  overflow-wrap: anywhere;
+}
+
+.ov-running-copy code {
+  font-family: var(--font-mono);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ov-running-pulse {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1px solid var(--accent-border);
+  background: var(--surface);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   顶部标题栏与简洁元信息副行
+   -------------------------------------------------------------------------- */
+.ov-subtitle-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.ov-subtitle-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ov-subtitle-meta > span.is-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-subtitle-meta > i {
+  font-style: normal;
+  color: var(--subtle);
+}
+
+.overview-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.overview-run-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 18px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: var(--accent-tint);
+  font-size: 12.5px;
+  margin-bottom: 20px;
+  line-height: 1.6;
+}
+
+.overview-run-status a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   极简一体式四联核心脉搏条（覆盖冗余老旧边线，保持呼吸感）
+   -------------------------------------------------------------------------- */
+.overview-metrics.ov-pulse-grid,
+.ov-runway {
+  margin: 20px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-metrics.ov-pulse-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.overview-metrics.ov-pulse-grid .metric,
+.ov-runway {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  min-width: 0;
+}
+
+.overview-metrics.ov-pulse-grid .metric {
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.overview-metrics.ov-pulse-grid .metric:hover {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-tint) 32%, var(--surface));
+}
+
+.overview-metrics.ov-pulse-grid .metric-number {
+  margin: 10px 0 6px;
+  font-size: clamp(28px, 2.5vw, 34px);
+  line-height: 1.25;
+  font-weight: 560;
+}
+
+.ov-counts-retry {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ov-counts-retry button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-weight: 560;
+}
+
+.ov-counts-retry button:hover {
+  background: var(--accent-soft);
+}
+
+/* --------------------------------------------------------------------------
+   真实研发痛点直通车（Actionable Pain-Point Runway：融会贯通 /overview ➔ /studio）
+   -------------------------------------------------------------------------- */
+.ov-runway-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.ov-runway-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ov-runway-title-group h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 620;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+}
+
+.ov-runway-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ov-runway-studio-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-border);
+  transition: background 150ms ease;
+}
+
+.ov-runway-studio-entry:hover {
+  background: var(--accent-soft);
+}
+
+.ov-runway-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ov-runway-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  min-width: 0;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.ov-runway-card:hover {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-tint) 30%, var(--surface));
+}
+
+.ov-runway-card.is-priority {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--warning-bg) 42%, var(--surface)) 0%,
+    var(--surface) 58%
+  );
+}
+
+.ov-runway-main {
+  min-width: 0;
+}
+
+.ov-runway-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ov-runway-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.ov-runway-badge > svg {
+  color: var(--accent);
+}
+
+.ov-runway-badge.is-risk > svg {
+  color: var(--warning);
+}
+
+.ov-runway-file {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ov-runway-impact {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ov-runway-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--action);
+  color: var(--on-action);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.ov-runway-cta:hover {
+  background: var(--action-hover);
+}
+
+.ov-runway-more {
+  margin-top: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.ov-runway-more:hover {
+  color: var(--accent-strong);
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+}
+
+.ov-runway-clean {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--success-border);
+  background: var(--success-bg);
+  color: var(--ink);
+}
+
+.ov-runway-clean > svg {
+  color: var(--success);
+  flex-shrink: 0;
+}
+
+.ov-runway-clean p {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ov-runway-clean a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+/* --------------------------------------------------------------------------
+   按需展示的沙箱演练状态条与底部活动面板间距
+   -------------------------------------------------------------------------- */
+.overview-journey {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 24px 0 0;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.overview-journey:hover {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-tint) 36%, var(--surface));
+}
+
+.overview-journey-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  color: var(--accent);
+}
+
+.ov-journey-main {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-journey h2 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.overview-journey p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.overview-journey-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.overview-journey.is-passed .overview-journey-icon {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.overview-journey.is-blocked .overview-journey-icon {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.overview-journey.is-active {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-tint) 48%, var(--surface));
+}
+
+.ov-activity-wrap {
+  margin-top: 24px;
+}
+
+.oi-loading {
+  height: 360px;
+  margin-top: 28px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* --------------------------------------------------------------------------
+   多断点自适应与 390px 窄屏零横向溢出保障
+   -------------------------------------------------------------------------- */
+@media (max-width: 960px) {
+  .ov-launch-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .overview-metrics.ov-pulse-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .ov-runway-card {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .ov-runway-cta {
+    width: 100%;
+  }
+
+  .ov-running-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ov-running-pulse {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .overview-run-status {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .overview-metrics.ov-pulse-grid {
+    gap: 12px;
+  }
+
+  .overview-metrics.ov-pulse-grid .metric,
+  .ov-runway {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .overview-metrics.ov-pulse-grid .metric-number {
+    font-size: 26px;
+  }
+
+  .ov-launch-card {
+    padding: 22px 18px;
+    border-radius: 16px;
+  }
+
+  .overview-journey {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .overview-journey-action {
+    grid-column: 2;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-launch-card,
+  .ov-runway-card,
+  .ov-runway-cta,
+  .overview-metrics.ov-pulse-grid .metric {
+    transition: none !important;
+    transform: none !important;
+  }
+}

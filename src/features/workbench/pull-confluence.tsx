@@ -51,11 +51,11 @@ export function PullConfluence({ items, selected, busy, onSelect, onShowInspecto
     revealNode(node); node.focus({ preventScroll: true });
   }
   return <div className={`confluence-map is-spacious-map${allEdges ? ' has-all-edges' : ''}`}>
-    <div className="confluence-toolbar"><nav className="confluence-type-nav" aria-label="按变更类别突出显示连线">{typeCounts.map(({type,count}) => { const Icon = typeIcons[type]; return <button type="button" className={`type-${type}`} key={type} aria-pressed={focusedType === type} title="分类来自标题和标签，点击突出显示同类 PR" onClick={() => setHighlightType(current => current === type ? null : type)}><Icon size={14}/><span>{pullTypes[type]}</span><b>{count}</b></button>; })}</nav><div className="confluence-camera-controls" role="group" aria-label="PR 画布操作">
-      <button type="button" title="回到总览起点" onClick={() => surface.current?.scrollTo({ left: 0, top: 0 })}><Scan size={15}/><span>总览</span></button>
-      <button type="button" aria-label={allEdges ? '只显示聚焦连线' : '显示全部连线'} title={allEdges ? '只显示聚焦连线' : '显示全部连线'} aria-pressed={allEdges} onClick={() => setAllEdges(value => !value)}><Workflow size={15}/></button><button type="button" aria-label="查看选中 PR" title="查看选中 PR" onClick={onShowInspector}><PanelRightOpen size={16}/><span>选中 PR 详情</span></button>
+    <div className="confluence-toolbar"><nav className="confluence-type-nav" aria-label="按变更类型高亮 PR">{typeCounts.map(({type,count}) => { const Icon = typeIcons[type]; return <button type="button" className={`type-${type}`} key={type} aria-pressed={focusedType === type} title="高亮同类 PR 和连线" onClick={() => setHighlightType(current => current === type ? null : type)}><Icon size={14}/><span>{pullTypes[type]}</span><b>{count}</b></button>; })}</nav><div className="confluence-camera-controls" role="group" aria-label="PR 画布操作">
+      <button type="button" title="回到起点" onClick={() => surface.current?.scrollTo({ left: 0, top: 0 })}><Scan size={15}/><span>回到起点</span></button>
+      <button type="button" aria-label="显示全部连线" title={allEdges ? '只显示高亮连线' : '显示全部连线'} aria-pressed={allEdges} onClick={() => setAllEdges(value => !value)}><Workflow size={15}/></button><button type="button" aria-label="查看选中 PR 详情" title="查看选中 PR 详情" onClick={onShowInspector}><PanelRightOpen size={16}/><span>PR 详情</span></button>
     </div></div>
-    <div className="confluence-scroll-shell"><div className="confluence-viewport" ref={surface} style={{ maxHeight: frame.height }} tabIndex={0} role="region" aria-label="PR 总览，可通过滚轮、滚动条或方向键浏览，Tab 选择 PR">
+    <div className="confluence-scroll-shell"><div className="confluence-viewport" ref={surface} style={{ maxHeight: frame.height }} tabIndex={0} role="region" aria-label="PR 总览，方向键滚动，Tab 定位 PR">
       <div className="confluence-canvas is-summary-view" style={{ width: layout.width, height: layout.height }}>
         <svg width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true">{layout.groups.map(group => <g key={group.base}>
           <path className="confluence-trunk" d={`M${group.hub.x} ${group.top + 30} V${group.top + group.height - 30}`}/>
@@ -64,7 +64,7 @@ export function PullConfluence({ items, selected, busy, onSelect, onShowInspecto
           })}
         </g>)}</svg>
         {layout.groups.map(group => <section key={group.base} aria-label={`计划合入 ${group.base} 的 PR`}>
-          <div className="confluence-target" style={{ left: group.hub.x, top: group.hub.y }}><span className="confluence-target-glyph"><GitBranch size={31}/></span><strong title={group.base}>{group.base}</strong><span>合入目标分支</span><div><b>{group.nodes.length}<small>当前页 PR</small></b><b>{group.nodes.filter(node => node.item.isDraft).length}<small>草稿</small></b></div></div>
+          <div className="confluence-target" style={{ left: group.hub.x, top: group.hub.y }}><span className="confluence-target-glyph"><GitBranch size={31}/></span><strong title={group.base}>{group.base}</strong><span>目标分支</span><div><b>{group.nodes.length}<small>本页 PR</small></b><b>{group.nodes.filter(node => node.item.isDraft).length}<small>草稿</small></b></div></div>
           {group.nodes.map(node => {
             const item = node.item, type = pullClassification(item), Icon = typeIcons[type], checks = pullCheckSignal(item, item.files !== undefined), review = pullReviewSignal(item);
             const CheckIcon = checks.tone === 'passed' ? CheckCircle2 : checks.tone === 'failed' ? CircleX : checks.tone === 'pending' ? LoaderCircle : CircleHelp;
@@ -76,7 +76,15 @@ export function PullConfluence({ items, selected, busy, onSelect, onShowInspecto
           })}
         </section>)}
       </div>
-    </div>{preview && <div className="confluence-hover-readout" aria-hidden="true"><b>#{preview.number} · {preview.isDraft ? '草稿' : pullTypes[pullClassification(preview)]}</b><strong>{preview.title}</strong><span>{pullCheckSignal(preview, preview.files !== undefined).label} · {pullReviewSignal(preview).label}</span><small>{preview.author || '未知作者'} · {inboxDate(preview.updatedAt)} · 点击查看完整信息</small></div>}</div>
-    <footer className="confluence-map-caption"><span>总览 · 滚动浏览 · 点击查看完整信息</span><details className="confluence-locator"><summary>定位 PR（{items.length}）</summary><div>{items.map(item => <button type="button" key={item.number} onClick={() => locate(item.number)}>#{item.number}</button>)}</div></details><details><summary>图例与操作</summary><div><p>色标与图标表示标题 / 标签中的变更类型线索。外环：绿为可见检查完成、红为失败、黄为进行中、灰色虚线为未知。</p><p>默认展示当前页全部 PR 的摘要，标题、编号与状态使用固定字号。内容超出时通过滚动条、滚轮或方向键浏览，悬停查看摘要，点击查看完整信息。</p><p>默认仅显示聚焦 PR 或类别的连线，可主动打开全部连线。连线指向真实目标分支，不代表已经合并；未知检查与规模继续保持未知。</p></div></details></footer>
+    </div>{preview && <div className="confluence-hover-readout" aria-hidden="true"><b>#{preview.number} · {preview.isDraft ? '草稿' : pullTypes[pullClassification(preview)]}</b><strong>{preview.title}</strong><span>{pullCheckSignal(preview, preview.files !== undefined).label} · {pullReviewSignal(preview).label}</span><small>{preview.author || '未知作者'} · {inboxDate(preview.updatedAt)}</small></div>}</div>
+    <footer className="confluence-map-caption">
+      <span>连线指向 PR 计划合入的分支</span>
+      <details className="confluence-locator"><summary>定位 PR（{items.length}）</summary><div>{items.map(item => <button type="button" key={item.number} onClick={() => locate(item.number)}>#{item.number}</button>)}</div></details>
+      <details><summary>图例</summary><div>
+        <p>图标和颜色表示从标题、标签推测的变更类型。选择类型可高亮同类 PR 和连线。</p>
+        <p>外环表示可见检查的状态。绿色为已完成，红色为未通过，黄色为排队或运行中，灰色虚线为暂无检查或结果未知。</p>
+        <p>悬停查看摘要，点击选中 PR。默认只显示高亮连线。</p>
+      </div></details>
+    </footer>
   </div>;
 }

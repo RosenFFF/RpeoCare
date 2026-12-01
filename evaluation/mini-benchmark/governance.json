@@ -1,0 +1,74 @@
+{
+  "totalRepositories": 40,
+  "languages": {
+    "Python": 10,
+    "JavaScript": 10,
+    "Go": 10,
+    "Rust": 10
+  },
+  "totalChecks": 320,
+  "passed": 207,
+  "needsAttention": 79,
+  "undetermined": 34,
+  "repeatConsistency": "320/320",
+  "draftedFiles": 66,
+  "draftReauditPassed": 66,
+  "categories": [
+    {
+      "label": "PR 模板",
+      "detected": 11,
+      "needsAttention": 26,
+      "undetermined": 3,
+      "total": 40
+    },
+    {
+      "label": "Issue 模板",
+      "detected": 15,
+      "needsAttention": 24,
+      "undetermined": 1,
+      "total": 40
+    },
+    {
+      "label": "贡献指南",
+      "detected": 23,
+      "needsAttention": 16,
+      "undetermined": 1,
+      "total": 40
+    },
+    {
+      "label": "许可证",
+      "detected": 32,
+      "needsAttention": 7,
+      "undetermined": 1,
+      "total": 40
+    },
+    {
+      "label": "GitHub Actions",
+      "detected": 37,
+      "needsAttention": 3,
+      "undetermined": 0,
+      "total": 40
+    },
+    {
+      "label": "格式配置",
+      "detected": 19,
+      "needsAttention": 3,
+      "undetermined": 18,
+      "total": 40
+    },
+    {
+      "label": "测试入口",
+      "detected": 30,
+      "needsAttention": 0,
+      "undetermined": 10,
+      "total": 40
+    },
+    {
+      "label": "项目说明",
+      "detected": 40,
+      "needsAttention": 0,
+      "undetermined": 0,
+      "total": 40
+    }
+  ]
+}

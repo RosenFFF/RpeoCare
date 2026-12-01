@@ -1,0 +1,307 @@
+.pc-stage {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: clamp(340px, calc(100dvh - 250px), 520px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(20px, 3vw, 40px) 0;
+}
+
+.project-connection {
+  box-sizing: border-box;
+  width: min(100%, 33.5rem);
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(20px, 2.8vw, 30px);
+  scroll-margin-top: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+}
+
+/* 概览页直展式顶部启动卡 */
+.pc-hero-card {
+  width: 100%;
+}
+
+.project-connection-title {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 18px;
+}
+
+.project-connection .project-connection-title h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.project-connection .repo-address-row {
+  max-width: none;
+}
+
+.pc-inline-hint {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.pc-emblem {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+/* 全模块统一居中引导主卡 */
+.pc-prompt {
+  padding: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.pc-card-body {
+  padding: clamp(24px, 3vw, 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.pc-prompt-copy {
+  margin-block-start: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pc-prompt .pc-prompt-copy h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(19px, 2vw, 22px);
+  font-weight: 660;
+  letter-spacing: -0.025em;
+  line-height: 1.32;
+}
+
+.pc-prompt .pc-prompt-copy p {
+  margin: 8px auto 0;
+  max-width: 44ch;
+  text-wrap: pretty;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.68;
+}
+
+.pc-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+  width: 100%;
+}
+
+.pc-prompt .pc-prompt-toggle,
+.pc-prompt .pc-local-btn {
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pc-local-error {
+  margin: 12px 0 0;
+  color: var(--error);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+/* 展开连接表单区 */
+.pc-prompt-form:not([hidden]) {
+  width: 100%;
+  margin-top: 20px;
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+}
+
+.pc-prompt .repo-manual {
+  padding: 0;
+  gap: 8px;
+}
+
+.pc-prompt .repo-manual > label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pc-prompt .repo-address-row :is(button, input) {
+  min-height: 44px;
+}
+
+.pc-prompt :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 卡片底部扩展折叠区（如项目体检的「离线验证」） */
+.pc-card-footer {
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-subtle) 58%, var(--surface));
+  padding: 12px clamp(18px, 2.8vw, 28px);
+}
+
+.pc-offline-details {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.pc-offline-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.pc-offline-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.pc-offline-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pc-offline-summary-left small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.pc-offline-chevron {
+  flex-shrink: 0;
+  color: var(--subtle);
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.pc-offline-details[open] .pc-offline-chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.pc-offline-body {
+  padding-top: 10px;
+  display: flex;
+  justify-content: center;
+}
+
+.pc-offline-body .as-example {
+  width: 100%;
+  margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 12px !important;
+}
+
+/* 加载态与异常态居中反馈 */
+.pc-loading-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pc-state-card {
+  box-sizing: border-box;
+  width: min(100%, 28rem);
+  padding: 26px 24px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.pc-state-card p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.pc-state-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+@container (max-width: 26rem) {
+  .pc-card-body {
+    padding: 22px 16px 20px;
+  }
+
+  .pc-prompt-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pc-prompt .pc-prompt-toggle,
+  .pc-prompt .pc-local-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-prompt .pc-prompt-toggle,
+  .pc-prompt .pc-local-btn,
+  .pc-offline-chevron {
+    transition: none;
+  }
+}

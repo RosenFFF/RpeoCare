@@ -1,0 +1,136 @@
+[
+  {
+    "id": "dotenv-256",
+    "repository": "theskumar/python-dotenv",
+    "issueUrl": "https://github.com/theskumar/python-dotenv/issues/256",
+    "ref": "v0.13.0",
+    "baseSha": "784102284471252f418e797c1874a00063426210",
+    "framework": "pytest",
+    "failureSignal": "HOLDOUT_OVERRIDE",
+    "title": "覆盖环境变量时按当前文件插值",
+    "expectedState": "improved"
+  },
+  {
+    "id": "click-flag-default",
+    "repository": "pallets/click",
+    "issueUrl": "https://github.com/pallets/click/issues/2558",
+    "ref": "8.1.7",
+    "baseSha": "874ca2bc1c30d93a4ac6e36a15ed685eafe89097",
+    "framework": "pytest",
+    "failureSignal": "CLICK_FRESH_DEFAULT",
+    "title": "按调用求值，避免共享可变默认值",
+    "expectedState": "improved"
+  },
+  {
+    "id": "cattrs-800",
+    "repository": "python-attrs/cattrs",
+    "issueUrl": "https://github.com/python-attrs/cattrs/pull/800",
+    "ref": "v24.1.2",
+    "baseSha": "6771a04893780166e4b7826b63599f43ac30d00a",
+    "framework": "pytest",
+    "failureSignal": "CATTRS_FACTORY_PARITY",
+    "title": "联合类型判别中，两类字段工厂均不是必填字段",
+    "expectedState": "improved"
+  },
+  {
+    "id": "packaging-prerelease-regressed",
+    "repository": "pypa/packaging",
+    "issueUrl": "https://github.com/pypa/packaging/issues/789",
+    "ref": "24.2",
+    "baseSha": "d8e3b31b734926ebbcaff654279f6855a73e052f",
+    "framework": "pytest",
+    "failureSignal": "PACKAGING_SEPARATOR",
+    "title": "预发布分隔符修正，但正式版本排序回归",
+    "regressionSignal": "PACKAGING_FINAL_ORDER",
+    "expectedState": "inconclusive"
+  },
+  {
+    "id": "humanize-negative-zero",
+    "repository": "python-humanize/humanize",
+    "issueUrl": "https://github.com/python-humanize/humanize/issues/185",
+    "ref": "4.11.0",
+    "baseSha": "073a00b4cae648cb79e494eefb0389f5b038ffce",
+    "framework": "pytest",
+    "failureSignal": "HUMANIZE_NEGATIVE_ZERO",
+    "title": "字节数格式化不显示负零",
+    "expectedState": "improved"
+  },
+  {
+    "id": "markupsafe-html-format",
+    "repository": "pallets/markupsafe",
+    "issueUrl": "https://github.com/pallets/markupsafe/issues/386",
+    "ref": "3.0.2",
+    "baseSha": "28ace20b140d15c083e1cbc163ee6b7778ba098c",
+    "framework": "unittest",
+    "failureSignal": "MARKUPSAFE_HTML_BOUNDARY",
+    "title": "保留自定义 HTML 对象，普通文本仍需转义",
+    "expectedState": "improved"
+  },
+  {
+    "id": "minimist-double-dash",
+    "repository": "minimistjs/minimist",
+    "issueUrl": "https://github.com/minimistjs/minimist/issues/49",
+    "ref": "v1.2.8",
+    "baseSha": "6901ee286bc4c16da6830b48b46ce1574703cea1",
+    "framework": "node-test",
+    "failureSignal": "MINIMIST_ALIAS_DEFAULT",
+    "title": "终止选项解析时仍设置布尔别名默认值",
+    "expectedState": "improved"
+  },
+  {
+    "id": "p-limit-concurrency",
+    "repository": "sindresorhus/p-limit",
+    "issueUrl": "https://github.com/sindresorhus/p-limit/issues/68",
+    "ref": "v6.2.0",
+    "baseSha": "7d14b3f04aa990f621a853e24e2a4b796baf1ec9",
+    "framework": "node-test",
+    "failureSignal": "PLIMIT_ACTIVE_COUNT",
+    "title": "清空等待队列不释放正在使用的并发名额",
+    "expectedState": "improved"
+  },
+  {
+    "id": "commander-negatable-regressed",
+    "repository": "tj/commander.js",
+    "issueUrl": "https://github.com/tj/commander.js/issues/2059",
+    "ref": "v12.1.0",
+    "baseSha": "970ecae402b253de691e6a9066fea22f38fe7431",
+    "framework": "node-test",
+    "failureSignal": "COMMANDER_NEGATED_PRESET",
+    "title": "否定选项修正，但省略选项时默认值回归",
+    "regressionSignal": "COMMANDER_OMITTED_DEFAULT",
+    "expectedState": "inconclusive"
+  },
+  {
+    "id": "js-yaml-block-chomp",
+    "repository": "nodeca/js-yaml",
+    "issueUrl": "https://github.com/nodeca/js-yaml/issues/654",
+    "ref": "4.1.0",
+    "baseSha": "2cef47bebf60da141b78b085f3dea3b5733dcc12",
+    "framework": "node-test",
+    "failureSignal": "YAML_STRIP_CHOMP",
+    "title": "区分块标量保留与剥离末尾换行",
+    "expectedState": "improved"
+  },
+  {
+    "id": "chalk-nested-ansi",
+    "repository": "chalk/chalk",
+    "issueUrl": "https://github.com/chalk/chalk/issues/602",
+    "ref": "v5.4.1",
+    "baseSha": "5dbc1e2633f3874f43c144fa4919934bc934c495",
+    "framework": "tsx-test",
+    "failureSignal": "CHALK_RESTORE_COLOR",
+    "title": "嵌套颜色关闭时恢复外层样式",
+    "expectedState": "improved"
+  },
+  {
+    "id": "debug-namespace-still-failing",
+    "repository": "debug-js/debug",
+    "issueUrl": "https://github.com/debug-js/debug/issues/916",
+    "ref": "4.3.7",
+    "baseSha": "bc60914816e5e45a5fff1cd638410438fc317521",
+    "framework": "tsx-test",
+    "failureSignal": "DEBUG_DEEP_NAMESPACE",
+    "title": "多级命名空间仍未被排除",
+    "expectedState": "still-failing"
+  }
+]

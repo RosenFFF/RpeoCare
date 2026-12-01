@@ -1,0 +1,2907 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-24T09:12:53.143Z",
+  "title": "跨生态双版同测试对照基准",
+  "scopeNote": "一份历史容器回执与十一组本地最小场景。仓库、版本和链接是背景参考：本地结果不证明这些上游提交存在相应缺陷，也不验证上游补丁。耗时含测试进程启动。治理队列为独立历史汇总。",
+  "totals": {
+    "cases": 12,
+    "pythonCases": 6,
+    "nodeCases": 6,
+    "verifiedPass": 9,
+    "regressionsCaught": 2,
+    "stillFailing": 1,
+    "blocked": 0,
+    "totalPairedAttempts": 72
+  },
+  "governanceCohort": {
+    "totalRepositories": 40,
+    "languages": {
+      "Python": 10,
+      "JavaScript": 10,
+      "Go": 10,
+      "Rust": 10
+    },
+    "totalChecks": 320,
+    "passed": 207,
+    "needsAttention": 79,
+    "undetermined": 34,
+    "repeatConsistency": "320/320",
+    "draftedFiles": 66,
+    "draftReauditPassed": 66,
+    "categories": [
+      {
+        "label": "PR 模板",
+        "detected": 11,
+        "needsAttention": 26,
+        "undetermined": 3,
+        "total": 40
+      },
+      {
+        "label": "Issue 模板",
+        "detected": 15,
+        "needsAttention": 24,
+        "undetermined": 1,
+        "total": 40
+      },
+      {
+        "label": "贡献指南",
+        "detected": 23,
+        "needsAttention": 16,
+        "undetermined": 1,
+        "total": 40
+      },
+      {
+        "label": "许可证",
+        "detected": 32,
+        "needsAttention": 7,
+        "undetermined": 1,
+        "total": 40
+      },
+      {
+        "label": "GitHub Actions",
+        "detected": 37,
+        "needsAttention": 3,
+        "undetermined": 0,
+        "total": 40
+      },
+      {
+        "label": "格式配置",
+        "detected": 19,
+        "needsAttention": 3,
+        "undetermined": 18,
+        "total": 40
+      },
+      {
+        "label": "测试入口",
+        "detected": 30,
+        "needsAttention": 0,
+        "undetermined": 10,
+        "total": 40
+      },
+      {
+        "label": "项目说明",
+        "detected": 40,
+        "needsAttention": 0,
+        "undetermined": 0,
+        "total": 40
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "dotenv-256",
+      "framework": "pytest",
+      "repository": "theskumar/python-dotenv",
+      "repoUrl": "https://github.com/theskumar/python-dotenv",
+      "issueUrl": "https://github.com/theskumar/python-dotenv/issues/256",
+      "issueTitle": "覆盖环境变量时按当前文件插值",
+      "ref": "v0.13.0",
+      "ecosystem": "python",
+      "sharedTestCode": "import os\nfrom io import StringIO\nfrom dotenv import load_dotenv\n\n\ndef reload_file(monkeypatch, override):\n    monkeypatch.delenv(\"Interpolate\", raising=False)\n    load_dotenv(stream=StringIO(\"Name=bar\\nInterpolate=${Name}/baz\\n\"), override=override)\n    return os.environ[\"Interpolate\"]\n\n\ndef test_override_true(monkeypatch):\n    monkeypatch.setenv(\"Name\", \"foo\")\n    assert reload_file(monkeypatch, True) == \"bar/baz\", \"HOLDOUT_OVERRIDE\"\n\n\ndef test_override_false(monkeypatch):\n    monkeypatch.setenv(\"Name\", \"foo\")\n    assert reload_file(monkeypatch, False) == \"foo/baz\"\n\n\ndef test_normal(monkeypatch):\n    monkeypatch.delenv(\"Name\", raising=False)\n    assert reload_file(monkeypatch, False) == \"bar/baz\"\n",
+      "patchDiff": "===================================================================\n--- a/src/dotenv/main.py\n+++ b/src/dotenv/main.py\n@@ -55,14 +55,15 @@\n \n \n class DotEnv():\n \n-    def __init__(self, dotenv_path, verbose=False, encoding=None, interpolate=True):\n-        # type: (Union[Text, _PathLike, _StringIO], bool, Union[None, Text], bool) -> None\n+    def __init__(self, dotenv_path, verbose=False, encoding=None, interpolate=True, override=False):\n+        # type: (Union[Text, _PathLike, _StringIO], bool, Union[None, Text], bool, bool) -> None\n         self.dotenv_path = dotenv_path  # type: Union[Text,_PathLike, _StringIO]\n         self._dict = None  # type: Optional[Dict[Text, Optional[Text]]]\n         self.verbose = verbose  # type: bool\n         self.encoding = encoding  # type: Union[None, Text]\n+        self.override = override\n         self.interpolate = interpolate  # type: bool\n \n     @contextmanager\n     def _get_stream(self):\n@@ -83,9 +84,9 @@\n         if self._dict:\n             return self._dict\n \n         values = OrderedDict(self.parse())\n-        self._dict = resolve_nested_variables(values) if self.interpolate else values\n+        self._dict = resolve_nested_variables(values, self.override) if self.interpolate else values\n         return self._dict\n \n     def parse(self):\n         # type: () -> Iterator[Tuple[Text, Optional[Text]]]\n@@ -209,19 +210,19 @@\n \n     return removed, key_to_unset\n \n \n-def resolve_nested_variables(values):\n-    # type: (Dict[Text, Optional[Text]]) -> Dict[Text, Optional[Text]]\n+def resolve_nested_variables(values, override=False):\n+    # type: (Dict[Text, Optional[Text]], bool) -> Dict[Text, Optional[Text]]\n     def _replacement(name, default):\n         # type: (Text, Optional[Text]) -> Text\n         \"\"\"\n         get appropriate value for a variable name.\n         first search in environ, if not found,\n         then look into the dotenv variables\n         \"\"\"\n         default = default if default is not None else \"\"\n-        ret = os.getenv(name, new_values.get(name, default))\n+        ret = new_values.get(name, os.getenv(name, default)) if override else os.getenv(name, new_values.get(name, default))\n         return ret  # type: ignore\n \n     def _re_sub_callback(match):\n         # type: (Match[Text]) -> Text\n@@ -313,9 +314,9 @@\n     - *override*: where to override the system environment variables with the variables in `.env` file.\n                   Defaults to `False`.\n     \"\"\"\n     f = dotenv_path or stream or find_dotenv()\n-    return DotEnv(f, verbose=verbose, interpolate=interpolate, **kwargs).set_as_environment_variables(override=override)\n+    return DotEnv(f, verbose=verbose, interpolate=interpolate, override=override, **kwargs).set_as_environment_variables(override=override)\n \n \n def dotenv_values(dotenv_path=None, stream=None, verbose=False, interpolate=True, **kwargs):\n     # type: (Union[Text, _PathLike, None], Optional[_StringIO], bool, bool, Union[None, Text]) -> Dict[Text, Optional[Text]]  # noqa: E501\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 0,
+        "patchedDurationMs": 0,
+        "changedFiles": 1,
+        "diffLines": 15
+      },
+      "context": {
+        "baseSha": "784102284471252f418e797c1874a00063426210",
+        "pairId": "f1465acb-37fb-4e12-9bfd-2a1bf748cbe5",
+        "fingerprint": "a9639850c832e049f985fdf7a9e7eb7f0238fe2c2b014d229606b147805373d8",
+        "requirements": [
+          {
+            "text": "Independent check of the reported defect",
+            "quote": "Interpolate=foo/baz # should be bar/baz",
+            "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+            "failureSignal": "HOLDOUT_OVERRIDE",
+            "changedPaths": [
+              "src/dotenv/main.py"
+            ],
+            "source": "#256 正文",
+            "id": "R1-4005db7544"
+          }
+        ],
+        "sharedTestPaths": [
+          "test_repocare_independent.py"
+        ],
+        "regressionCommands": [
+          "python3 -m pytest test_repocare_independent.py::test_normal -q",
+          "python3 -m pytest test_repocare_independent.py::test_override_false -q"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "784102284471252f418e797c1874a00063426210",
+          "status": "not-reproduced",
+          "totalAttempts": 3,
+          "verification": {
+            "pairId": "f1465acb-37fb-4e12-9bfd-2a1bf748cbe5",
+            "fingerprint": "a9639850c832e049f985fdf7a9e7eb7f0238fe2c2b014d229606b147805373d8",
+            "confirmedAt": "2026-10-17T03:02:13.105Z",
+            "confirmedRequirementIds": [
+              "R1-4005db7544"
+            ]
+          },
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "HOLDOUT_OVERRIDE"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+                  "code": 0,
+                  "ok": true
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "HOLDOUT_OVERRIDE"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+                  "code": 0,
+                  "ok": true
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "HOLDOUT_OVERRIDE"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+                  "code": 0,
+                  "ok": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "784102284471252f418e797c1874a00063426210",
+          "status": "reproduced",
+          "totalAttempts": 3,
+          "verification": {
+            "pairId": "f1465acb-37fb-4e12-9bfd-2a1bf748cbe5",
+            "fingerprint": "a9639850c832e049f985fdf7a9e7eb7f0238fe2c2b014d229606b147805373d8",
+            "confirmedAt": "2026-10-17T03:02:29.418Z",
+            "confirmedRequirementIds": [
+              "R1-4005db7544"
+            ]
+          },
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+                  "code": 0,
+                  "ok": true
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+                  "code": 0,
+                  "ok": true
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+                  "code": 0,
+                  "ok": true
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+                  "code": 0,
+                  "ok": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provenance": "archived-docker-run",
+      "sourceIndex": "/evidence/dotenv-revised.json",
+      "sourceSha256": "3be7d08006ffb379c2e12a551ed110087428ed3bd5146fb2397c5198b7777032",
+      "date": "2026-10-17",
+      "summaryZh": "历史容器回执；源码与测试为等价最小示例，不是归档原文。历史耗时未记录（0 表示未提供）。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "click-flag-default",
+      "framework": "pytest",
+      "repository": "pallets/click",
+      "repoUrl": "https://github.com/pallets/click",
+      "issueUrl": "https://github.com/pallets/click/issues/2558",
+      "issueTitle": "按调用求值，避免共享可变默认值",
+      "ref": "8.1.7",
+      "ecosystem": "python",
+      "sharedTestCode": "from subject import flag_value\n\n\ndef test_target():\n    first = flag_value(list)\n    second = flag_value(list)\n    assert first == [] and second == [] and first is not second, \"CLICK_FRESH_DEFAULT\"\n\n\ndef test_normal():\n    assert flag_value(True) is True\n    assert flag_value(True, False) is False\n",
+      "patchDiff": "===================================================================\n--- a/subject.py\n+++ b/subject.py\n@@ -1,4 +1,4 @@\n def flag_value(default, supplied=None):\n     if supplied is not None:\n         return supplied\n-    return default\n+    return default() if callable(default) else default\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 5014,
+        "patchedDurationMs": 4532,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "874ca2bc1c30d93a4ac6e36a15ed685eafe89097",
+        "fingerprint": "7454766536469a4aa9b0aee702d13c9e920b9373ae70a6fdef2ab05818cfe2d9",
+        "pairId": "click-flag-default-745476653646",
+        "requirements": [
+          {
+            "text": "按调用求值，避免共享可变默认值",
+            "quote": "按调用求值，避免共享可变默认值",
+            "command": "python3 -m pytest test_shared.py::test_target -q",
+            "failureSignal": "CLICK_FRESH_DEFAULT",
+            "changedPaths": [
+              "subject.py"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "test_shared.py"
+        ],
+        "regressionCommands": [
+          "python3 -m pytest test_shared.py::test_normal -q"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "874ca2bc1c30d93a4ac6e36a15ed685eafe89097",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n        first = flag_value(list)\r\n        second = flag_value(list)\r\n>       assert first == [] and second == [] and first is not second, \"CLICK_FRESH_DEFAULT\"\r\nE       AssertionError: CLICK_FRESH_DEFAULT\r\nE       assert (<class 'list'> == [])\r\n\r\ntest_shared.py:7: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: CLICK_FRESH_DEFAULT\r\n1 failed in 0.21s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n        first = flag_value(list)\r\n        second = flag_value(list)\r\n>       assert first == [] and second == [] and first is not second, \"CLICK_FRESH_DEFAULT\"\r\nE       AssertionError: CLICK_FRESH_DEFAULT\r\nE       assert (<class 'list'> == [])\r\n\r\ntest_shared.py:7: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: CLICK_FRESH_DEFAULT\r\n1 failed in 0.19s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n        first = flag_value(list)\r\n        second = flag_value(list)\r\n>       assert first == [] and second == [] and first is not second, \"CLICK_FRESH_DEFAULT\"\r\nE       AssertionError: CLICK_FRESH_DEFAULT\r\nE       assert (<class 'list'> == [])\r\n\r\ntest_shared.py:7: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: CLICK_FRESH_DEFAULT\r\n1 failed in 0.18s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "click-flag-default-745476653646",
+            "fingerprint": "7454766536469a4aa9b0aee702d13c9e920b9373ae70a6fdef2ab05818cfe2d9",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "874ca2bc1c30d93a4ac6e36a15ed685eafe89097",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.03s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "click-flag-default-745476653646",
+            "fingerprint": "7454766536469a4aa9b0aee702d13c9e920b9373ae70a6fdef2ab05818cfe2d9",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/click-flag-default",
+      "date": "2026-11-24",
+      "sourceSha256": "9799dea25ebfc5347d9077b6d42c3fc0ae1301c9bb8a4e765ae86b08cd40036f",
+      "summaryZh": "本地最小场景：按调用求值，避免共享可变默认值；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "cattrs-800",
+      "framework": "pytest",
+      "repository": "python-attrs/cattrs",
+      "repoUrl": "https://github.com/python-attrs/cattrs",
+      "issueUrl": "https://github.com/python-attrs/cattrs/pull/800",
+      "issueTitle": "联合类型判别中，两类字段工厂均不是必填字段",
+      "ref": "v24.1.2",
+      "ecosystem": "python",
+      "sharedTestCode": "from dataclasses import MISSING, dataclass, field\nfrom types import SimpleNamespace\nfrom subject import unique_required_names\n\n\n@dataclass\nclass WithFactory:\n    key: str\n    tags: list = field(default_factory=list)\n\n\nclass AttrsLike:\n    __attrs_attrs__ = [SimpleNamespace(name=\"key\", default=MISSING),\n                       SimpleNamespace(name=\"tags\", default=list)]\n\n\ndef test_target():\n    assert unique_required_names(WithFactory, {\"key\"}) == unique_required_names(AttrsLike, {\"key\"}) == set(), \"CATTRS_FACTORY_PARITY\"\n\n\ndef test_normal():\n    assert unique_required_names(WithFactory, {\"tags\"}) == {\"key\"}\n",
+      "patchDiff": "===================================================================\n--- a/src/cattrs/disambiguators.py\n+++ b/src/cattrs/disambiguators.py\n@@ -3,5 +3,6 @@\n \n def unique_required_names(model, other_names):\n     specs = fields(model) if is_dataclass(model) else model.__attrs_attrs__\n     return {spec.name for spec in specs\n-            if spec.name not in other_names and spec.default is MISSING}\n+            if spec.name not in other_names and spec.default is MISSING\n+            and getattr(spec, \"default_factory\", MISSING) is MISSING}\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 5283,
+        "patchedDurationMs": 4807,
+        "changedFiles": 1,
+        "diffLines": 3
+      },
+      "context": {
+        "baseSha": "6771a04893780166e4b7826b63599f43ac30d00a",
+        "fingerprint": "dd733f40c1a2b514f95f717d9dbf2033f1723cfe904edfa9fc3a396ed7a671da",
+        "pairId": "cattrs-800-dd733f40c1a2",
+        "requirements": [
+          {
+            "text": "联合类型判别中，两类字段工厂均不是必填字段",
+            "quote": "联合类型判别中，两类字段工厂均不是必填字段",
+            "command": "python3 -m pytest test_shared.py::test_target -q",
+            "failureSignal": "CATTRS_FACTORY_PARITY",
+            "changedPaths": [
+              "src/cattrs/disambiguators.py"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "test_shared.py"
+        ],
+        "regressionCommands": [
+          "python3 -m pytest test_shared.py::test_normal -q"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "6771a04893780166e4b7826b63599f43ac30d00a",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert unique_required_names(WithFactory, {\"key\"}) == unique_required_names(AttrsLike, {\"key\"}) == set(), \"CATTRS_FACTORY_PARITY\"\r\nE       AssertionError: CATTRS_FACTORY_PARITY\r\nE       assert {'tags'} == set()\r\nE         \r\nE         Extra items in the left set:\r\nE         'tags'\r\nE         Use -v to get more diff\r\n\r\ntest_shared.py:18: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: CATTRS_FACTORY_PARITY\r\n1 failed in 0.20s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert unique_required_names(WithFactory, {\"key\"}) == unique_required_names(AttrsLike, {\"key\"}) == set(), \"CATTRS_FACTORY_PARITY\"\r\nE       AssertionError: CATTRS_FACTORY_PARITY\r\nE       assert {'tags'} == set()\r\nE         \r\nE         Extra items in the left set:\r\nE         'tags'\r\nE         Use -v to get more diff\r\n\r\ntest_shared.py:18: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: CATTRS_FACTORY_PARITY\r\n1 failed in 0.21s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert unique_required_names(WithFactory, {\"key\"}) == unique_required_names(AttrsLike, {\"key\"}) == set(), \"CATTRS_FACTORY_PARITY\"\r\nE       AssertionError: CATTRS_FACTORY_PARITY\r\nE       assert {'tags'} == set()\r\nE         \r\nE         Extra items in the left set:\r\nE         'tags'\r\nE         Use -v to get more diff\r\n\r\ntest_shared.py:18: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: CATTRS_FACTORY_PARITY\r\n1 failed in 0.20s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "cattrs-800-dd733f40c1a2",
+            "fingerprint": "dd733f40c1a2b514f95f717d9dbf2033f1723cfe904edfa9fc3a396ed7a671da",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "6771a04893780166e4b7826b63599f43ac30d00a",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.03s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "cattrs-800-dd733f40c1a2",
+            "fingerprint": "dd733f40c1a2b514f95f717d9dbf2033f1723cfe904edfa9fc3a396ed7a671da",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/cattrs-800",
+      "date": "2026-11-24",
+      "sourceSha256": "c506969bf5473f512cafa086f4f3c54a36b2af896f05d87ecf1a08e946a53c5f",
+      "summaryZh": "本地最小场景：联合类型判别中，两类字段工厂均不是必填字段；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "packaging-prerelease-regressed",
+      "framework": "pytest",
+      "repository": "pypa/packaging",
+      "repoUrl": "https://github.com/pypa/packaging",
+      "issueUrl": "https://github.com/pypa/packaging/issues/789",
+      "issueTitle": "预发布分隔符修正，但正式版本排序回归",
+      "ref": "24.2",
+      "ecosystem": "python",
+      "sharedTestCode": "from subject import version_key\n\n\ndef test_target():\n    assert version_key(\"2.0-rc1\") == version_key(\"2.0rc1\"), \"PACKAGING_SEPARATOR\"\n\n\ndef test_normal():\n    assert version_key(\"2.0rc1\") < version_key(\"2.0\"), \"PACKAGING_FINAL_ORDER\"\n",
+      "patchDiff": "===================================================================\n--- a/subject.py\n+++ b/subject.py\n@@ -1,9 +1,9 @@\n import re\n \n \n def version_key(text):\n-    match = re.fullmatch(r\"(\\d+)\\.(\\d+)(?:(rc)(\\d+))?\", text)\n+    match = re.fullmatch(r\"(\\d+)\\.(\\d+)(?:[-_.]?(rc)(\\d+))?\", text)\n     if match is None:\n         return None\n     major, minor, label, serial = match.groups()\n-    return int(major), int(minor), int(label is None), int(serial or 0)\n+    return int(major), int(minor), int(label is not None), int(serial or 0)\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 5125,
+        "patchedDurationMs": 5076,
+        "changedFiles": 1,
+        "diffLines": 4
+      },
+      "context": {
+        "baseSha": "d8e3b31b734926ebbcaff654279f6855a73e052f",
+        "fingerprint": "58a71eb400e94d27be7038613618494c701eda1e1e9229dd47af7b692197fbca",
+        "pairId": "packaging-prerelease-regressed-58a71eb400e9",
+        "requirements": [
+          {
+            "text": "预发布分隔符修正，但正式版本排序回归",
+            "quote": "预发布分隔符修正，但正式版本排序回归",
+            "command": "python3 -m pytest test_shared.py::test_target -q",
+            "failureSignal": "PACKAGING_SEPARATOR",
+            "changedPaths": [
+              "subject.py"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "test_shared.py"
+        ],
+        "regressionCommands": [
+          "python3 -m pytest test_shared.py::test_normal -q"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "d8e3b31b734926ebbcaff654279f6855a73e052f",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert version_key(\"2.0-rc1\") == version_key(\"2.0rc1\"), \"PACKAGING_SEPARATOR\"\r\nE       AssertionError: PACKAGING_SEPARATOR\r\nE       assert None == (2, 0, 0, 1)\r\nE        +  where None = version_key('2.0-rc1')\r\nE        +  and   (2, 0, 0, 1) = version_key('2.0rc1')\r\n\r\ntest_shared.py:5: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: PACKAGING_SEPARATOR\r\n1 failed in 0.20s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert version_key(\"2.0-rc1\") == version_key(\"2.0rc1\"), \"PACKAGING_SEPARATOR\"\r\nE       AssertionError: PACKAGING_SEPARATOR\r\nE       assert None == (2, 0, 0, 1)\r\nE        +  where None = version_key('2.0-rc1')\r\nE        +  and   (2, 0, 0, 1) = version_key('2.0rc1')\r\n\r\ntest_shared.py:5: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: PACKAGING_SEPARATOR\r\n1 failed in 0.18s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert version_key(\"2.0-rc1\") == version_key(\"2.0rc1\"), \"PACKAGING_SEPARATOR\"\r\nE       AssertionError: PACKAGING_SEPARATOR\r\nE       assert None == (2, 0, 0, 1)\r\nE        +  where None = version_key('2.0-rc1')\r\nE        +  and   (2, 0, 0, 1) = version_key('2.0rc1')\r\n\r\ntest_shared.py:5: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: PACKAGING_SEPARATOR\r\n1 failed in 0.22s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "packaging-prerelease-regressed-58a71eb400e9",
+            "fingerprint": "58a71eb400e94d27be7038613618494c701eda1e1e9229dd47af7b692197fbca",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "d8e3b31b734926ebbcaff654279f6855a73e052f",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.03s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_normal _________________________________\r\n\r\n    def test_normal():\r\n>       assert version_key(\"2.0rc1\") < version_key(\"2.0\"), \"PACKAGING_FINAL_ORDER\"\r\nE       AssertionError: PACKAGING_FINAL_ORDER\r\nE       assert (2, 0, 1, 1) < (2, 0, 0, 0)\r\nE        +  where (2, 0, 1, 1) = version_key('2.0rc1')\r\nE        +  and   (2, 0, 0, 0) = version_key('2.0')\r\n\r\ntest_shared.py:9: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_normal - AssertionError: PACKAGING_FINAL_ORDER\r\n1 failed in 0.18s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_normal _________________________________\r\n\r\n    def test_normal():\r\n>       assert version_key(\"2.0rc1\") < version_key(\"2.0\"), \"PACKAGING_FINAL_ORDER\"\r\nE       AssertionError: PACKAGING_FINAL_ORDER\r\nE       assert (2, 0, 1, 1) < (2, 0, 0, 0)\r\nE        +  where (2, 0, 1, 1) = version_key('2.0rc1')\r\nE        +  and   (2, 0, 0, 0) = version_key('2.0')\r\n\r\ntest_shared.py:9: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_normal - AssertionError: PACKAGING_FINAL_ORDER\r\n1 failed in 0.18s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_normal _________________________________\r\n\r\n    def test_normal():\r\n>       assert version_key(\"2.0rc1\") < version_key(\"2.0\"), \"PACKAGING_FINAL_ORDER\"\r\nE       AssertionError: PACKAGING_FINAL_ORDER\r\nE       assert (2, 0, 1, 1) < (2, 0, 0, 0)\r\nE        +  where (2, 0, 1, 1) = version_key('2.0rc1')\r\nE        +  and   (2, 0, 0, 0) = version_key('2.0')\r\n\r\ntest_shared.py:9: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_normal - AssertionError: PACKAGING_FINAL_ORDER\r\n1 failed in 0.20s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "packaging-prerelease-regressed-58a71eb400e9",
+            "fingerprint": "58a71eb400e94d27be7038613618494c701eda1e1e9229dd47af7b692197fbca",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/packaging-prerelease-regressed",
+      "date": "2026-11-24",
+      "sourceSha256": "9ea707c22684c2051b39fd1490480686361b2fd2ad05dd6ec1a5b610f0060523",
+      "summaryZh": "本地最小场景：预发布分隔符修正，但正式版本排序回归；未运行上游仓库。",
+      "recordedState": "inconclusive",
+      "expectedDecisionTone": "danger",
+      "regressed": true
+    },
+    {
+      "id": "humanize-negative-zero",
+      "framework": "pytest",
+      "repository": "python-humanize/humanize",
+      "repoUrl": "https://github.com/python-humanize/humanize",
+      "issueUrl": "https://github.com/python-humanize/humanize/issues/185",
+      "issueTitle": "字节数格式化不显示负零",
+      "ref": "4.11.0",
+      "ecosystem": "python",
+      "sharedTestCode": "from subject import format_bytes\n\n\ndef test_target():\n    assert format_bytes(-0.0) == \"0.0 B\", \"HUMANIZE_NEGATIVE_ZERO\"\n\n\ndef test_normal():\n    assert format_bytes(1500) == \"1.5 kB\"\n    assert format_bytes(-1500) == \"-1.5 kB\"\n",
+      "patchDiff": "===================================================================\n--- a/subject.py\n+++ b/subject.py\n@@ -1,5 +1,7 @@\n def format_bytes(value):\n+    if value == 0:\n+        value = 0.0\n     for unit in (\"B\", \"kB\", \"MB\"):\n         if abs(value) < 1000 or unit == \"MB\":\n             return f\"{value:.1f} {unit}\"\n         value /= 1000\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 5110,
+        "patchedDurationMs": 4695,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "073a00b4cae648cb79e494eefb0389f5b038ffce",
+        "fingerprint": "48c1ec732e0c74d36fb3ca6ed266552de180e7a07944f700eb221b670f9aaf99",
+        "pairId": "humanize-negative-zero-48c1ec732e0c",
+        "requirements": [
+          {
+            "text": "字节数格式化不显示负零",
+            "quote": "字节数格式化不显示负零",
+            "command": "python3 -m pytest test_shared.py::test_target -q",
+            "failureSignal": "HUMANIZE_NEGATIVE_ZERO",
+            "changedPaths": [
+              "subject.py"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "test_shared.py"
+        ],
+        "regressionCommands": [
+          "python3 -m pytest test_shared.py::test_normal -q"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "073a00b4cae648cb79e494eefb0389f5b038ffce",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert format_bytes(-0.0) == \"0.0 B\", \"HUMANIZE_NEGATIVE_ZERO\"\r\nE       AssertionError: HUMANIZE_NEGATIVE_ZERO\r\nE       assert '-0.0 B' == '0.0 B'\r\nE         \r\nE         - 0.0 B\r\nE         + -0.0 B\r\nE         ? +\r\n\r\ntest_shared.py:5: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: HUMANIZE_NEGATIVE_ZERO\r\n1 failed in 0.19s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert format_bytes(-0.0) == \"0.0 B\", \"HUMANIZE_NEGATIVE_ZERO\"\r\nE       AssertionError: HUMANIZE_NEGATIVE_ZERO\r\nE       assert '-0.0 B' == '0.0 B'\r\nE         \r\nE         - 0.0 B\r\nE         + -0.0 B\r\nE         ? +\r\n\r\ntest_shared.py:5: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: HUMANIZE_NEGATIVE_ZERO\r\n1 failed in 0.19s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "F                                                                        [100%]\r\n================================== FAILURES ===================================\r\n_________________________________ test_target _________________________________\r\n\r\n    def test_target():\r\n>       assert format_bytes(-0.0) == \"0.0 B\", \"HUMANIZE_NEGATIVE_ZERO\"\r\nE       AssertionError: HUMANIZE_NEGATIVE_ZERO\r\nE       assert '-0.0 B' == '0.0 B'\r\nE         \r\nE         - 0.0 B\r\nE         + -0.0 B\r\nE         ? +\r\n\r\ntest_shared.py:5: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shared.py::test_target - AssertionError: HUMANIZE_NEGATIVE_ZERO\r\n1 failed in 0.20s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "humanize-negative-zero-48c1ec732e0c",
+            "fingerprint": "48c1ec732e0c74d36fb3ca6ed266552de180e7a07944f700eb221b670f9aaf99",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "073a00b4cae648cb79e494eefb0389f5b038ffce",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.03s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "4e1c10b444dc0086e9acaeecb3bb6d2168c901eed7bef81e63b23266bc276787",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_target -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.02s",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m pytest test_shared.py::test_normal -q",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": ".                                                                        [100%]\r\n1 passed in 0.01s",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "humanize-negative-zero-48c1ec732e0c",
+            "fingerprint": "48c1ec732e0c74d36fb3ca6ed266552de180e7a07944f700eb221b670f9aaf99",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/humanize-negative-zero",
+      "date": "2026-11-24",
+      "sourceSha256": "12d8eddd7a832c34e2b73cd24cbbf62aba0fc7343f3df2e4755e8a1b65cc49be",
+      "summaryZh": "本地最小场景：字节数格式化不显示负零；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "markupsafe-html-format",
+      "framework": "unittest",
+      "repository": "pallets/markupsafe",
+      "repoUrl": "https://github.com/pallets/markupsafe",
+      "issueUrl": "https://github.com/pallets/markupsafe/issues/386",
+      "issueTitle": "保留自定义 HTML 对象，普通文本仍需转义",
+      "ref": "3.0.2",
+      "ecosystem": "python",
+      "sharedTestCode": "import unittest\nfrom subject import format_html\n\n\nclass HtmlValue:\n    def __html__(self):\n        return \"<b>A &amp; B</b>\"\n\n    __str__ = __html__\n\n\nclass FormatTests(unittest.TestCase):\n    def test_target(self):\n        self.assertEqual(format_html(HtmlValue()), \"<b>A &amp; B</b>\", \"MARKUPSAFE_HTML_BOUNDARY\")\n\n    def test_normal(self):\n        self.assertEqual(format_html(\"A & B\"), \"A &amp; B\")\n",
+      "patchDiff": "===================================================================\n--- a/subject.py\n+++ b/subject.py\n@@ -1,5 +1,7 @@\n from html import escape\n \n \n def format_html(value):\n+    if hasattr(value, \"__html__\"):\n+        return value.__html__()\n     return escape(str(value))\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 2412,
+        "patchedDurationMs": 2515,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "28ace20b140d15c083e1cbc163ee6b7778ba098c",
+        "fingerprint": "102b54a223e2a8d83b34decff799bbc5694bc692321bd744cd95bd5bdfb8835d",
+        "pairId": "markupsafe-html-format-102b54a223e2",
+        "requirements": [
+          {
+            "text": "保留自定义 HTML 对象，普通文本仍需转义",
+            "quote": "保留自定义 HTML 对象，普通文本仍需转义",
+            "command": "python3 -m unittest test_shared.FormatTests.test_target",
+            "failureSignal": "MARKUPSAFE_HTML_BOUNDARY",
+            "changedPaths": [
+              "subject.py"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "test_shared.py"
+        ],
+        "regressionCommands": [
+          "python3 -m unittest test_shared.FormatTests.test_normal"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "28ace20b140d15c083e1cbc163ee6b7778ba098c",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "bf0635d195de5df4bc42c3348e64aabcde01fc3041bfbaa56249122c2c426f11",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_target",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "",
+                  "stderr": "F\r\n======================================================================\r\nFAIL: test_target (test_shared.FormatTests.test_target)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<fixture>\\test_shared.py\", line 14, in test_target\r\n    self.assertEqual(format_html(HtmlValue()), \"<b>A &amp; B</b>\", \"MARKUPSAFE_HTML_BOUNDARY\")\r\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\nAssertionError: '&lt;b&gt;A &amp;amp; B&lt;/b&gt;' != '<b>A &amp; B</b>'\r\n- &lt;b&gt;A &amp;amp; B&lt;/b&gt;\r\n+ <b>A &amp; B</b>\r\n : MARKUPSAFE_HTML_BOUNDARY\r\n\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.001s\r\n\r\nFAILED (failures=1)"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_normal",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "bf0635d195de5df4bc42c3348e64aabcde01fc3041bfbaa56249122c2c426f11",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_target",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "",
+                  "stderr": "F\r\n======================================================================\r\nFAIL: test_target (test_shared.FormatTests.test_target)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<fixture>\\test_shared.py\", line 14, in test_target\r\n    self.assertEqual(format_html(HtmlValue()), \"<b>A &amp; B</b>\", \"MARKUPSAFE_HTML_BOUNDARY\")\r\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\nAssertionError: '&lt;b&gt;A &amp;amp; B&lt;/b&gt;' != '<b>A &amp; B</b>'\r\n- &lt;b&gt;A &amp;amp; B&lt;/b&gt;\r\n+ <b>A &amp; B</b>\r\n : MARKUPSAFE_HTML_BOUNDARY\r\n\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.001s\r\n\r\nFAILED (failures=1)"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_normal",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "bf0635d195de5df4bc42c3348e64aabcde01fc3041bfbaa56249122c2c426f11",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_target",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "",
+                  "stderr": "F\r\n======================================================================\r\nFAIL: test_target (test_shared.FormatTests.test_target)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<fixture>\\test_shared.py\", line 14, in test_target\r\n    self.assertEqual(format_html(HtmlValue()), \"<b>A &amp; B</b>\", \"MARKUPSAFE_HTML_BOUNDARY\")\r\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\nAssertionError: '&lt;b&gt;A &amp;amp; B&lt;/b&gt;' != '<b>A &amp; B</b>'\r\n- &lt;b&gt;A &amp;amp; B&lt;/b&gt;\r\n+ <b>A &amp; B</b>\r\n : MARKUPSAFE_HTML_BOUNDARY\r\n\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.001s\r\n\r\nFAILED (failures=1)"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_normal",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "markupsafe-html-format-102b54a223e2",
+            "fingerprint": "102b54a223e2a8d83b34decff799bbc5694bc692321bd744cd95bd5bdfb8835d",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "28ace20b140d15c083e1cbc163ee6b7778ba098c",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "bf0635d195de5df4bc42c3348e64aabcde01fc3041bfbaa56249122c2c426f11",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_target",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_normal",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "bf0635d195de5df4bc42c3348e64aabcde01fc3041bfbaa56249122c2c426f11",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_target",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_normal",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "bf0635d195de5df4bc42c3348e64aabcde01fc3041bfbaa56249122c2c426f11",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_target",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "python3 -m unittest test_shared.FormatTests.test_normal",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "",
+                  "stderr": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "markupsafe-html-format-102b54a223e2",
+            "fingerprint": "102b54a223e2a8d83b34decff799bbc5694bc692321bd744cd95bd5bdfb8835d",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/markupsafe-html-format",
+      "date": "2026-11-24",
+      "sourceSha256": "f0894efbad0e5ae693f5d71fc28b4dccfad2cc0f5b9d3939b81026ddbe4a2efb",
+      "summaryZh": "本地最小场景：保留自定义 HTML 对象，普通文本仍需转义；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "minimist-double-dash",
+      "framework": "node-test",
+      "repository": "minimistjs/minimist",
+      "repoUrl": "https://github.com/minimistjs/minimist",
+      "issueUrl": "https://github.com/minimistjs/minimist/issues/49",
+      "issueTitle": "终止选项解析时仍设置布尔别名默认值",
+      "ref": "v1.2.8",
+      "ecosystem": "node",
+      "sharedTestCode": "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { parse } from './subject.mjs';\n\ntest('target', () => {\n  const args = parse(['--', '-v']);\n  assert.deepEqual([args.verbose, args.v, args._], [false, false, ['-v']], 'MINIMIST_ALIAS_DEFAULT');\n});\n\ntest('normal', () => {\n  const args = parse(['--verbose'], '__proto__');\n  assert.equal(Object.getPrototypeOf(args), null);\n  assert.equal(args.verbose, true);\n  assert.equal({}.verbose, undefined);\n});\n",
+      "patchDiff": "===================================================================\n--- a/subject.mjs\n+++ b/subject.mjs\n@@ -2,9 +2,9 @@\n   const result = Object.assign(Object.create(null), { _: [], verbose: false });\n   for (const [index, token] of argv.entries()) {\n     if (token === '--') {\n       result._.push(...argv.slice(index + 1));\n-      return result;\n+      break;\n     }\n     if (token === '--verbose' || token === '-' + alias) result.verbose = true;\n     else result._.push(token);\n   }\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 1211,
+        "patchedDurationMs": 1177,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "6901ee286bc4c16da6830b48b46ce1574703cea1",
+        "fingerprint": "0553082a36b04fe4b42d51c878b6119c68b370a326566f8c7e047e5a24f6191e",
+        "pairId": "minimist-double-dash-0553082a36b0",
+        "requirements": [
+          {
+            "text": "终止选项解析时仍设置布尔别名默认值",
+            "quote": "终止选项解析时仍设置布尔别名默认值",
+            "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+            "failureSignal": "MINIMIST_ALIAS_DEFAULT",
+            "changedPaths": [
+              "subject.mjs"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "shared.test.mjs"
+        ],
+        "regressionCommands": [
+          "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "6901ee286bc4c16da6830b48b46ce1574703cea1",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.7623\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    MINIMIST_ALIAS_DEFAULT\n    + actual - expected\n    \n      [\n        false,\n    +   undefined,\n    -   false,\n        [\n          '-v'\n        ]\n      ]\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n    0: false\n    1: false\n    2:\n      0: '-v'\n  actual:\n    0: false\n    2:\n      0: '-v'\n  operator: 'deepStrictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:7:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 106.5173",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6666\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 115.4388",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.7798\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    MINIMIST_ALIAS_DEFAULT\n    + actual - expected\n    \n      [\n        false,\n    +   undefined,\n    -   false,\n        [\n          '-v'\n        ]\n      ]\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n    0: false\n    1: false\n    2:\n      0: '-v'\n  actual:\n    0: false\n    2:\n      0: '-v'\n  operator: 'deepStrictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:7:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 102.5698",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6375\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100.8073",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.7604\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    MINIMIST_ALIAS_DEFAULT\n    + actual - expected\n    \n      [\n        false,\n    +   undefined,\n    -   false,\n        [\n          '-v'\n        ]\n      ]\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n    0: false\n    1: false\n    2:\n      0: '-v'\n  actual:\n    0: false\n    2:\n      0: '-v'\n  operator: 'deepStrictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:7:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100.7581",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.9598\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 107.8859",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "minimist-double-dash-0553082a36b0",
+            "fingerprint": "0553082a36b04fe4b42d51c878b6119c68b370a326566f8c7e047e5a24f6191e",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "6901ee286bc4c16da6830b48b46ce1574703cea1",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 1.1013\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 101.7686",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6042\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.8517",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 1.2686\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 106.8723",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.61\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 101.2891",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 1.7927\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 110.902",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.8027\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 101.219",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "minimist-double-dash-0553082a36b0",
+            "fingerprint": "0553082a36b04fe4b42d51c878b6119c68b370a326566f8c7e047e5a24f6191e",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/minimist-double-dash",
+      "date": "2026-11-24",
+      "sourceSha256": "bbbf7d4eeb92b439fc4087f0990f5e927e8b917c37049a3a7569955c515d534b",
+      "summaryZh": "本地最小场景：终止选项解析时仍设置布尔别名默认值；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "p-limit-concurrency",
+      "framework": "node-test",
+      "repository": "sindresorhus/p-limit",
+      "repoUrl": "https://github.com/sindresorhus/p-limit",
+      "issueUrl": "https://github.com/sindresorhus/p-limit/issues/68",
+      "issueTitle": "清空等待队列不释放正在使用的并发名额",
+      "ref": "v6.2.0",
+      "ecosystem": "node",
+      "sharedTestCode": "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { limiter } from './subject.mjs';\n\ntest('target', async () => {\n  const limit = limiter(1);\n  const gate = Promise.withResolvers();\n  const order = [];\n  const first = limit.run(() => gate.promise);\n  void limit.run(() => order.push('discarded'));\n  limit.clearQueue();\n  assert.equal(limit.activeCount, 1, 'PLIMIT_ACTIVE_COUNT');\n  const next = limit.run(() => order.push('next'));\n  await Promise.resolve();\n  assert.deepEqual(order, []);\n  gate.resolve();\n  await Promise.all([first, next]);\n  assert.deepEqual(order, ['next']);\n});\n\ntest('normal', async () => {\n  const limit = limiter(1);\n  const order = [];\n  await Promise.all([limit.run(() => order.push(1)), limit.run(() => order.push(2))]);\n  assert.deepEqual(order, [1, 2]);\n});\n",
+      "patchDiff": "===================================================================\n--- a/subject.mjs\n+++ b/subject.mjs\n@@ -8,8 +8,8 @@\n     Promise.resolve().then(task).then(resolve, reject).finally(() => { active--; pump(); });\n   }\n   return {\n     run: task => new Promise((resolve, reject) => { queue.push({ task, resolve, reject }); pump(); }),\n-    clearQueue() { queue.length = 0; active = 0; },\n+    clearQueue() { queue.length = 0; },\n     get activeCount() { return active; },\n   };\n }\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 1138,
+        "patchedDurationMs": 1150,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "7d14b3f04aa990f621a853e24e2a4b796baf1ec9",
+        "fingerprint": "67720b00ff7280a77aa5115144fb364489afd08f46536c6930fcc38c3935d1d6",
+        "pairId": "p-limit-concurrency-67720b00ff72",
+        "requirements": [
+          {
+            "text": "清空等待队列不释放正在使用的并发名额",
+            "quote": "清空等待队列不释放正在使用的并发名额",
+            "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+            "failureSignal": "PLIMIT_ACTIVE_COUNT",
+            "changedPaths": [
+              "subject.mjs"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "shared.test.mjs"
+        ],
+        "regressionCommands": [
+          "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "7d14b3f04aa990f621a853e24e2a4b796baf1ec9",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.4246\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    PLIMIT_ACTIVE_COUNT\n    \n    0 !== 1\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 1\n  actual: 0\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:12:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 97.8215",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 1.1012\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 97.3835",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.14\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    PLIMIT_ACTIVE_COUNT\n    \n    0 !== 1\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 1\n  actual: 0\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:12:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 99.1209",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 1.787\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 109.5201",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.2083\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    PLIMIT_ACTIVE_COUNT\n    \n    0 !== 1\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 1\n  actual: 0\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:12:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 99.7834",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 1.1997\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 97.9021",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "p-limit-concurrency-67720b00ff72",
+            "fingerprint": "67720b00ff7280a77aa5115144fb364489afd08f46536c6930fcc38c3935d1d6",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "7d14b3f04aa990f621a853e24e2a4b796baf1ec9",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 1.385\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 97.7481",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 1.0555\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 99.6144",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 1.3432\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 103.6154",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 1.0716\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 103.1834",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 1.5891\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 99.2606",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 1.435\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100.9975",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "p-limit-concurrency-67720b00ff72",
+            "fingerprint": "67720b00ff7280a77aa5115144fb364489afd08f46536c6930fcc38c3935d1d6",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/p-limit-concurrency",
+      "date": "2026-11-24",
+      "sourceSha256": "3eb7e217a7d60cfb8228bc05a8663042706368464f842fb972ec200a47b0c71c",
+      "summaryZh": "本地最小场景：清空等待队列不释放正在使用的并发名额；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "commander-negatable-regressed",
+      "framework": "node-test",
+      "repository": "tj/commander.js",
+      "repoUrl": "https://github.com/tj/commander.js",
+      "issueUrl": "https://github.com/tj/commander.js/issues/2059",
+      "issueTitle": "否定选项修正，但省略选项时默认值回归",
+      "ref": "v12.1.0",
+      "ecosystem": "node",
+      "sharedTestCode": "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { colorOption } from './subject.mjs';\n\ntest('target', () => {\n  assert.equal(colorOption(['--no-color'], true), false, 'COMMANDER_NEGATED_PRESET');\n});\n\ntest('normal', () => {\n  assert.equal(colorOption([], false), false, 'COMMANDER_OMITTED_DEFAULT');\n});\n",
+      "patchDiff": "===================================================================\n--- a/subject.mjs\n+++ b/subject.mjs\n@@ -1,4 +1,4 @@\n export function colorOption(argv, preset = true) {\n   if (argv.includes('--color')) return true;\n-  return preset;\n+  return !argv.includes('--no-color');\n }\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 1132,
+        "patchedDurationMs": 1138,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "970ecae402b253de691e6a9066fea22f38fe7431",
+        "fingerprint": "2d1cbc4fcd7f34f0e16177f93e13a4ecace2336582dbac7e8adaeb45edd00f08",
+        "pairId": "commander-negatable-regressed-2d1cbc4fcd7f",
+        "requirements": [
+          {
+            "text": "否定选项修正，但省略选项时默认值回归",
+            "quote": "否定选项修正，但省略选项时默认值回归",
+            "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+            "failureSignal": "COMMANDER_NEGATED_PRESET",
+            "changedPaths": [
+              "subject.mjs"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "shared.test.mjs"
+        ],
+        "regressionCommands": [
+          "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "970ecae402b253de691e6a9066fea22f38fe7431",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.0188\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    COMMANDER_NEGATED_PRESET\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.9827",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.5446\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.0005",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.1758\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    COMMANDER_NEGATED_PRESET\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100.1359",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6985\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.3392",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.1004\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    COMMANDER_NEGATED_PRESET\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100.933",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6365\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 99.8862",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "commander-negatable-regressed-2d1cbc4fcd7f",
+            "fingerprint": "2d1cbc4fcd7f34f0e16177f93e13a4ecace2336582dbac7e8adaeb45edd00f08",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "970ecae402b253de691e6a9066fea22f38fe7431",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.6483\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.9911",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: normal\nnot ok 1 - normal\n  ---\n  duration_ms: 1.0209\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:9:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    COMMANDER_OMITTED_DEFAULT\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:10:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 102.2375",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.5557\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 101.6663",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: normal\nnot ok 1 - normal\n  ---\n  duration_ms: 1.0495\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:9:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    COMMANDER_OMITTED_DEFAULT\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:10:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.7198",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.5686\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 96.2418",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: normal\nnot ok 1 - normal\n  ---\n  duration_ms: 1.0614\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:9:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    COMMANDER_OMITTED_DEFAULT\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:10:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.2954",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "commander-negatable-regressed-2d1cbc4fcd7f",
+            "fingerprint": "2d1cbc4fcd7f34f0e16177f93e13a4ecace2336582dbac7e8adaeb45edd00f08",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/commander-negatable-regressed",
+      "date": "2026-11-24",
+      "sourceSha256": "643f05073beafe7e183b705f11e0b40626e9fcdb27d58da886a60105770ba254",
+      "summaryZh": "本地最小场景：否定选项修正，但省略选项时默认值回归；未运行上游仓库。",
+      "recordedState": "inconclusive",
+      "expectedDecisionTone": "danger",
+      "regressed": true
+    },
+    {
+      "id": "js-yaml-block-chomp",
+      "framework": "node-test",
+      "repository": "nodeca/js-yaml",
+      "repoUrl": "https://github.com/nodeca/js-yaml",
+      "issueUrl": "https://github.com/nodeca/js-yaml/issues/654",
+      "issueTitle": "区分块标量保留与剥离末尾换行",
+      "ref": "4.1.0",
+      "ecosystem": "node",
+      "sharedTestCode": "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { literal } from './subject.mjs';\n\ntest('target', () => {\n  assert.equal(literal('|-\\n  hello\\n  world\\n'), 'hello\\nworld', 'YAML_STRIP_CHOMP');\n});\n\ntest('normal', () => {\n  assert.equal(literal('|\\n  hello\\n\\n'), 'hello\\n');\n});\n",
+      "patchDiff": "===================================================================\n--- a/subject.mjs\n+++ b/subject.mjs\n@@ -1,6 +1,6 @@\n export function literal(source) {\n   const [header, ...rows] = source.split('\\n');\n   if (header !== '|' && header !== '|-') throw new Error('unsupported header');\n   const body = rows.map(row => row.replace(/^  /, '')).join('\\n').replace(/\\n+$/, '');\n-  return body + '\\n';\n+  return header === '|-' ? body : body + '\\n';\n }\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 1147,
+        "patchedDurationMs": 1151,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "2cef47bebf60da141b78b085f3dea3b5733dcc12",
+        "fingerprint": "5805b926b63456549bfb1d4b8abceed4f6031e3b499c2e4c07615aa50c907ecd",
+        "pairId": "js-yaml-block-chomp-5805b926b634",
+        "requirements": [
+          {
+            "text": "区分块标量保留与剥离末尾换行",
+            "quote": "区分块标量保留与剥离末尾换行",
+            "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+            "failureSignal": "YAML_STRIP_CHOMP",
+            "changedPaths": [
+              "subject.mjs"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "shared.test.mjs"
+        ],
+        "regressionCommands": [
+          "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "2cef47bebf60da141b78b085f3dea3b5733dcc12",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.4722\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    YAML_STRIP_CHOMP\n    + actual - expected\n    \n    + 'hello\\nworld\\n'\n    - 'hello\\nworld'\n                   ^\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: |-\n    hello\n    world\n  actual: |-\n    hello\n    world\n    \n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100.0473",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.7254\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 98.4846",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.3835\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    YAML_STRIP_CHOMP\n    + actual - expected\n    \n    + 'hello\\nworld\\n'\n    - 'hello\\nworld'\n                   ^\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: |-\n    hello\n    world\n  actual: |-\n    hello\n    world\n    \n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 103.0146",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6747\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 97.3176",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.3526\n  type: 'test'\n  location: '<fixture>\\\\shared.test.mjs:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    YAML_STRIP_CHOMP\n    + actual - expected\n    \n    + 'hello\\nworld\\n'\n    - 'hello\\nworld'\n                   ^\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: |-\n    hello\n    world\n  actual: |-\n    hello\n    world\n    \n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>/shared.test.mjs:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 102.6348",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.7169\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 101.6714",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "js-yaml-block-chomp-5805b926b634",
+            "fingerprint": "5805b926b63456549bfb1d4b8abceed4f6031e3b499c2e4c07615aa50c907ecd",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "2cef47bebf60da141b78b085f3dea3b5733dcc12",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.6929\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 102.4184",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.7917\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100.2637",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.6724\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 99.7035",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.771\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 102.0831",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0fce345e1d982cc57189b40a570492c4fb09cddc1de9c045e8d8ade8b6642c45",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=target shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.7171\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 103.3408",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "node --test --test-reporter=tap --test-name-pattern=normal shared.test.mjs",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.9652\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 97.4438",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "js-yaml-block-chomp-5805b926b634",
+            "fingerprint": "5805b926b63456549bfb1d4b8abceed4f6031e3b499c2e4c07615aa50c907ecd",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/js-yaml-block-chomp",
+      "date": "2026-11-24",
+      "sourceSha256": "908eb01f7af27215c2f53d6b3c798cd6d28eb00d04c4d5be404eacb3cb8a04fb",
+      "summaryZh": "本地最小场景：区分块标量保留与剥离末尾换行；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "chalk-nested-ansi",
+      "framework": "tsx-test",
+      "repository": "chalk/chalk",
+      "repoUrl": "https://github.com/chalk/chalk",
+      "issueUrl": "https://github.com/chalk/chalk/issues/602",
+      "issueTitle": "嵌套颜色关闭时恢复外层样式",
+      "ref": "v5.4.1",
+      "ecosystem": "node",
+      "sharedTestCode": "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { style } from './subject';\n\ntest('target', () => {\n  const nested = style('one ' + style('two', 34, 39) + ' three', 31, 39);\n  assert.equal(nested, '\\x1b[31mone \\x1b[34mtwo\\x1b[31m three\\x1b[39m', 'CHALK_RESTORE_COLOR');\n});\n\ntest('normal', () => {\n  assert.equal(style('plain', 31, 39), '\\x1b[31mplain\\x1b[39m');\n});\n",
+      "patchDiff": "===================================================================\n--- a/subject.ts\n+++ b/subject.ts\n@@ -1,5 +1,5 @@\n export function style(text: string, open: number, close: number) {\n   const start = '\\x1b[' + open + 'm';\n   const end = '\\x1b[' + close + 'm';\n-  return start + text + end;\n+  return start + text.split(end).join(start) + end;\n }\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 3492,
+        "patchedDurationMs": 3296,
+        "changedFiles": 1,
+        "diffLines": 2
+      },
+      "context": {
+        "baseSha": "5dbc1e2633f3874f43c144fa4919934bc934c495",
+        "fingerprint": "4ece6555b2e5c9c6ff172684903604d2736058bd82a006ee74dbb104f1170717",
+        "pairId": "chalk-nested-ansi-4ece6555b2e5",
+        "requirements": [
+          {
+            "text": "嵌套颜色关闭时恢复外层样式",
+            "quote": "嵌套颜色关闭时恢复外层样式",
+            "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+            "failureSignal": "CHALK_RESTORE_COLOR",
+            "changedPaths": [
+              "subject.ts"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "shared.test.ts"
+        ],
+        "regressionCommands": [
+          "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "5dbc1e2633f3874f43c144fa4919934bc934c495",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.5243\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    CHALK_RESTORE_COLOR\n    + actual - expected\n    \n    + '\\x1B[31mone \\x1B[34mtwo\\x1B[39m three\\x1B[39m'\n    - '\\x1B[31mone \\x1B[34mtwo\\x1B[31m three\\x1B[39m'\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: '\\x1B[31mone \\x1B[34mtwo\\x1B[31m three\\x1B[39m'\n  actual: '\\x1B[31mone \\x1B[34mtwo\\x1B[39m three\\x1B[39m'\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:7:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 369.553",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.5964\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 331.7675",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.4409\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    CHALK_RESTORE_COLOR\n    + actual - expected\n    \n    + '\\x1B[31mone \\x1B[34mtwo\\x1B[39m three\\x1B[39m'\n    - '\\x1B[31mone \\x1B[34mtwo\\x1B[31m three\\x1B[39m'\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: '\\x1B[31mone \\x1B[34mtwo\\x1B[31m three\\x1B[39m'\n  actual: '\\x1B[31mone \\x1B[34mtwo\\x1B[39m three\\x1B[39m'\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:7:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 288.0259",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.5733\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 305.3468",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 2.0256\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    CHALK_RESTORE_COLOR\n    + actual - expected\n    \n    + '\\x1B[31mone \\x1B[34mtwo\\x1B[39m three\\x1B[39m'\n    - '\\x1B[31mone \\x1B[34mtwo\\x1B[31m three\\x1B[39m'\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: '\\x1B[31mone \\x1B[34mtwo\\x1B[31m three\\x1B[39m'\n  actual: '\\x1B[31mone \\x1B[34mtwo\\x1B[39m three\\x1B[39m'\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:7:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 318.4578",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6532\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 315.6285",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "chalk-nested-ansi-4ece6555b2e5",
+            "fingerprint": "4ece6555b2e5c9c6ff172684903604d2736058bd82a006ee74dbb104f1170717",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "5dbc1e2633f3874f43c144fa4919934bc934c495",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.6065\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 295.0595",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6459\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 291.7063",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.8865\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 307.9969",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 1.0658\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 306.0766",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: target\nok 1 - target\n  ---\n  duration_ms: 0.5552\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 293.3809",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.5787\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 312.7221",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "chalk-nested-ansi-4ece6555b2e5",
+            "fingerprint": "4ece6555b2e5c9c6ff172684903604d2736058bd82a006ee74dbb104f1170717",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/chalk-nested-ansi",
+      "date": "2026-11-24",
+      "sourceSha256": "751ffb45a979a729f9a44fb3faa53edc3c35a972ddc79d6f27b13fd3f6f2a3be",
+      "summaryZh": "本地最小场景：嵌套颜色关闭时恢复外层样式；未运行上游仓库。",
+      "recordedState": "improved",
+      "expectedDecisionTone": "success",
+      "regressed": false
+    },
+    {
+      "id": "debug-namespace-still-failing",
+      "framework": "tsx-test",
+      "repository": "debug-js/debug",
+      "repoUrl": "https://github.com/debug-js/debug",
+      "issueUrl": "https://github.com/debug-js/debug/issues/916",
+      "issueTitle": "多级命名空间仍未被排除",
+      "ref": "4.3.7",
+      "ecosystem": "node",
+      "sharedTestCode": "import assert from 'node:assert/strict';\nimport test from 'node:test';\nimport { enabled } from './subject';\n\ntest('target', () => {\n  assert.equal(enabled('app:db:pool', '*,-app:*'), false, 'DEBUG_DEEP_NAMESPACE');\n});\n\ntest('normal', () => {\n  assert.equal(enabled('api', '*,-worker'), true);\n  assert.equal(enabled('worker', '*,-worker'), false);\n});\n",
+      "patchDiff": "===================================================================\n--- a/subject.ts\n+++ b/subject.ts\n@@ -1,6 +1,7 @@\n export function enabled(namespace: string, patterns: string) {\n   const entries = patterns.split(',');\n-  const matches = (pattern: string) => pattern === '*' || pattern === namespace;\n+  const matches = (pattern: string) => pattern === '*' || pattern === namespace\n+    || (pattern.endsWith(':*') && namespace.split(':').length === 2 && namespace.startsWith(pattern.slice(0, -1)));\n   if (entries.some(entry => entry.startsWith('-') && matches(entry.slice(1)))) return false;\n   return entries.some(matches);\n }\n",
+      "metrics": {
+        "attemptsPerVersion": 3,
+        "baselineDurationMs": 3325,
+        "patchedDurationMs": 3339,
+        "changedFiles": 1,
+        "diffLines": 3
+      },
+      "context": {
+        "baseSha": "bc60914816e5e45a5fff1cd638410438fc317521",
+        "fingerprint": "eef9ca8314bf984b032c52da46ecf29d9e67f5420c96f9b7b6bcb51203eef9e5",
+        "pairId": "debug-namespace-still-failing-eef9ca8314bf",
+        "requirements": [
+          {
+            "text": "多级命名空间仍未被排除",
+            "quote": "多级命名空间仍未被排除",
+            "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+            "failureSignal": "DEBUG_DEEP_NAMESPACE",
+            "changedPaths": [
+              "subject.ts"
+            ],
+            "id": "R1",
+            "source": "RepoCare 本地最小场景"
+          }
+        ],
+        "sharedTestPaths": [
+          "shared.test.ts"
+        ],
+        "regressionCommands": [
+          "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts"
+        ]
+      },
+      "jobs": [
+        {
+          "verificationRole": "baseline",
+          "commitSha": "bc60914816e5e45a5fff1cd638410438fc317521",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.4428\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    DEBUG_DEEP_NAMESPACE\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 293.432",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6336\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 308.7562",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.2306\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    DEBUG_DEEP_NAMESPACE\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 299.2075",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.601\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 308.8223",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.2832\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    DEBUG_DEEP_NAMESPACE\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 300.3193",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.5964\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 293.4423",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "debug-namespace-still-failing-eef9ca8314bf",
+            "fingerprint": "eef9ca8314bf984b032c52da46ecf29d9e67f5420c96f9b7b6bcb51203eef9e5",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        },
+        {
+          "verificationRole": "patched",
+          "commitSha": "bc60914816e5e45a5fff1cd638410438fc317521",
+          "totalAttempts": 3,
+          "attemptHistory": [
+            {
+              "index": 1,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.2536\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    DEBUG_DEEP_NAMESPACE\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 301.6327",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6335\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 323.7845",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.5364\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    DEBUG_DEEP_NAMESPACE\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 329.6829",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6485\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 303.4496",
+                  "stderr": ""
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "environmentFingerprint": "0873674518c066f0e9a32ce8735873350a17d8d2cc99410234f93a3162862736",
+              "steps": [
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=target shared.test.ts",
+                  "code": 1,
+                  "ok": false,
+                  "failureKind": "assertion",
+                  "stdout": "TAP version 13\n# Subtest: target\nnot ok 1 - target\n  ---\n  duration_ms: 1.1824\n  type: 'test'\n  location: '<fixture>\\\\shared.test.ts:5:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    DEBUG_DEEP_NAMESPACE\n    \n    true !== false\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: false\n  actual: true\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<fixture>\\shared.test.ts:6:10)\n    Test.runInAsyncScope (node:async_hooks:228:14)\n    Test.run (node:internal/test_runner/test:1118:25)\n    Test.start (node:internal/test_runner/test:1015:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 291.3324",
+                  "stderr": ""
+                },
+                {
+                  "type": "run-test",
+                  "phase": "verify",
+                  "command": "npx tsx --test --test-reporter=tap --test-name-pattern=normal shared.test.ts",
+                  "code": 0,
+                  "ok": true,
+                  "stdout": "TAP version 13\n# Subtest: normal\nok 1 - normal\n  ---\n  duration_ms: 0.6559\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 287.0215",
+                  "stderr": ""
+                }
+              ]
+            }
+          ],
+          "verification": {
+            "pairId": "debug-namespace-still-failing-eef9ca8314bf",
+            "fingerprint": "eef9ca8314bf984b032c52da46ecf29d9e67f5420c96f9b7b6bcb51203eef9e5",
+            "confirmedAt": "2026-11-24T09:12:53.143Z",
+            "confirmedRequirementIds": [
+              "R1"
+            ]
+          },
+          "status": "not-reproduced"
+        }
+      ],
+      "provenance": "local-fixture-replay",
+      "sourceIndex": "evaluation/mini-benchmark/cases/debug-namespace-still-failing",
+      "date": "2026-11-24",
+      "sourceSha256": "dc99d01d164339fde63782819565f05f26f930d671d077b85b582e57ad7a475c",
+      "summaryZh": "本地最小场景：多级命名空间仍未被排除；未运行上游仓库。",
+      "recordedState": "still-failing",
+      "expectedDecisionTone": "danger",
+      "regressed": false
+    }
+  ]
+}

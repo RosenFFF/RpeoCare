@@ -1,7 +1,8 @@
 import type { PrerequisiteReview } from '@/contracts/execution-readiness';
 import type { MaintenanceTask } from '@/contracts/agent';
 import type { ReproductionJob, ReproductionPlan } from '@/contracts/workbench';
-export const requiresPythonPreflight = (plan: ReproductionPlan) => plan.mode === 'test' && (plan.environment.language?.toLowerCase() === 'python' || plan.steps.some(step => /^(?:python3?\s+-m\s+)?pytest\b/.test(step.command || '')));
+export const requiresPythonPreflight = (plan: ReproductionPlan) => plan.mode === 'test' && (plan.environment.language?.toLowerCase() === 'python' || plan.steps.some(step => /^(?:python3?\s+-m\s+(?:pytest|unittest)|pytest)\b/.test(step.command || '')));
+export const isNodeVerificationPlan = (plan: ReproductionPlan) => plan.mode === 'test' && (/^(?:node(?:\.js)?|typescript|javascript)$/i.test(plan.environment.language || '') || plan.steps.some(step => /^(?:node\s+.*--test|npx\s+(?:tsx\s+--test|vitest\s+run)|npm\s+(?:test|run\s+test))\b/.test(step.command || '')));
 
 export function reviewedPrerequisites(source: string[], sourceKey: string, reviews?: PrerequisiteReview[]) {
   const review = reviews?.at(-1);

@@ -27,6 +27,8 @@ jobs:
       - run: npm run check
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+      - run: npm run verify:evidence
+      - run: npm run repocare -- verify
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4

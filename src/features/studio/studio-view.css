@@ -1,0 +1,1829 @@
+/* ==========================================================================
+ * RepoCare Spatial Code Studio（AI 空间代码驾驶舱 · Swiss Editorial 设计体系）
+ * 严格复用 appearance.css 亮/暗双色语义令牌，杜绝违和硬编码荧光色，兼顾 390px 零横向溢出
+ * ========================================================================== */
+
+.studio-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* 大气无界页头：去除生硬底边切割线，拉开字号与呼吸感 */
+.studio-clean-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 24px;
+  padding-bottom: 8px;
+}
+
+.studio-clean-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.studio-clean-heading h1 {
+  margin: 0;
+  font-size: clamp(28px, 2.6vw, 34px);
+  font-weight: 660;
+  letter-spacing: -0.035em;
+  line-height: 1.24;
+  color: var(--ink);
+}
+
+.studio-clean-heading p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.68;
+  color: var(--muted);
+  max-width: 72ch;
+}
+
+.studio-clean-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-clean-actions .button-secondary {
+  box-shadow: none;
+}
+
+.studio-tool-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.studio-tool-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.studio-tool-nav a:hover,
+.studio-tool-nav a[aria-current='page'] {
+  color: var(--ink);
+}
+
+.studio-tool-nav a[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  font-weight: 650;
+}
+
+.studio-tool-nav a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 大字号无框工程概览栏：彻底去除内外多余边框切割，舒展通透 */
+.studio-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px 0 12px;
+  gap: 28px;
+}
+
+.studio-kpi-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.studio-kpi-label {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--muted);
+}
+
+.studio-kpi-num {
+  font-size: clamp(32px, 2.8vw, 38px);
+  font-weight: 580;
+  letter-spacing: -0.04em;
+  line-height: 1.14;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.studio-kpi-num span {
+  font-size: 14px;
+  font-weight: 460;
+  letter-spacing: 0;
+  color: var(--subtle);
+}
+
+.studio-kpi-cell small {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.studio-canvas-section {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 代码审查专属极简概览行与无外框双栏布局 */
+.studio-review-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+
+.studio-review-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+}
+
+.studio-review-stat + .studio-review-stat {
+  border-inline-start: 1px solid var(--line);
+}
+
+.studio-review-stat > span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.studio-review-stat > strong {
+  font-size: 22px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-review-workbench {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+.studio-review-main {
+  min-width: 0;
+  width: 100%;
+}
+
+.studio-kpi-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  font-weight: 580;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.studio-kpi-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 960px) {
+  .studio-review-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-width: 900px) {
+  .studio-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-kpi-cell:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .studio-review-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-review-stat:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .studio-review-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .studio-kpi-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .studio-kpi-cell {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* ===========================
+ * 1. 极简通透驾驶舱顶栏（单行收纳上下文与引擎胶囊）
+ * =========================== */
+.studio-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 2px 2px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.studio-topbar-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.studio-brand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.studio-topbar-title h1 {
+  margin: 0;
+  font-size: clamp(1.12rem, 1.75vw, 1.36rem);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.studio-topbar-title h1 svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.studio-topbar-tagline {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.studio-topbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-meta-repo {
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.73rem;
+  font-weight: 660;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 560;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-meta-pill.is-ok {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 600;
+}
+
+.studio-meta-quiet {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* 顶栏右侧「pi-Agent 引擎轨迹」实时流光状态胶囊 */
+.studio-agent-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.73rem;
+  font-weight: 620;
+  line-height: 1.3;
+  max-width: 100%;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.studio-agent-capsule svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.studio-agent-capsule span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.studio-agent-capsule:hover:not(:disabled),
+.studio-agent-capsule.is-expanded {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.studio-agent-capsule.is-running {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.studio-agent-capsule:disabled {
+  cursor: default;
+  opacity: 0.82;
+}
+
+.studio-agent-capsule:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.studio-agent-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.studio-agent-led.is-live {
+  background: var(--accent);
+  animation: studioLedPulse 1.15s ease-in-out infinite;
+}
+
+.studio-agent-led.is-done {
+  background: var(--success);
+}
+
+.studio-agent-chevron {
+  transition: transform 0.18s ease;
+}
+
+.studio-agent-capsule.is-expanded .studio-agent-chevron {
+  transform: rotate(180deg);
+}
+
+/* 通用轻盈交互按钮与徽章令牌 */
+.studio-subtle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.77rem;
+  font-weight: 560;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.studio-subtle-btn:hover:not(:disabled),
+.studio-subtle-btn.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.studio-subtle-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.studio-subtle-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.studio-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.79rem;
+  font-weight: 560;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.12s ease;
+}
+
+.studio-chip-btn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.studio-chip-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.studio-chip-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+  font-weight: 620;
+}
+
+.studio-chip-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.studio-chip-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.studio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  max-width: 100%;
+}
+
+.studio-badge-accent {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+}
+
+.studio-save-cta {
+  padding: 5px 11px;
+  font-size: 0.77rem;
+}
+
+.studio-file-input-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ===========================
+ * 2. 空态双旗舰空间拓扑启动舱（大气留白 · 微缩拓扑直觉）
+ * =========================== */
+.studio-connect {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  width: min(100%, 690px);
+  min-width: 0;
+}
+.studio-connect h2 { font-size: 18px; font-weight: 600; }
+.studio-connect > .repo-chooser { width: 100%; }
+
+.studio-onboarding-hint {
+  align-self: center;
+  margin: clamp(80px, 18dvh, 180px) auto;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.studio-onboarding-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.studio-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 580;
+}
+
+.studio-step-pill b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-strong);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.7rem;
+}
+
+.studio-step-arrow {
+  color: var(--subtle);
+  font-weight: 600;
+}
+
+.studio-onboarding {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.studio-sample-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(
+    180deg,
+    var(--surface) 0%,
+    color-mix(in srgb, var(--surface-subtle) 36%, var(--surface)) 100%
+  );
+  min-width: 0;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.18s ease;
+}
+
+.studio-sample-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: 0 14px 32px -20px color-mix(in srgb, var(--accent) 36%, transparent);
+  transform: translateY(-2px);
+}
+
+.studio-sample-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.studio-sample-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.studio-sample-meta-chip {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  font-weight: 580;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-sample-title {
+  margin: 2px 0 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.studio-sample-tagline {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.studio-sample-preview-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.studio-sample-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.studio-sample-launch-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ===========================
+ * 3. 纤巧浮动协同导航带 + 单行紧凑流光流水线坞
+ * =========================== */
+.studio-command-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.studio-segmented-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  max-width: 100%;
+}
+
+.studio-segmented-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6.5px 13px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.81rem;
+  font-weight: 580;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.studio-segmented-tab svg {
+  color: var(--subtle);
+  flex-shrink: 0;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.studio-segmented-tab:hover:not([aria-selected='true']) {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 64%, transparent);
+}
+
+.studio-segmented-tab[aria-selected='true'] {
+  background: var(--surface);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+  font-weight: 670;
+  box-shadow: 0 2px 8px -3px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.studio-segmented-tab[aria-selected='true'] svg {
+  color: var(--accent);
+}
+
+.studio-segmented-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.studio-tab-micro {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.67rem;
+  font-weight: 700;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.studio-tab-micro.is-ok {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
+}
+
+.studio-tab-micro.is-warn {
+  background: var(--error-bg);
+  border-color: var(--error-border);
+  color: var(--error);
+}
+
+.studio-ribbon-pulse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-pulse-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-pulse-tag svg {
+  color: var(--accent);
+}
+
+.studio-pulse-tag.is-safe {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.studio-pulse-tag.is-safe svg {
+  color: var(--success);
+}
+
+/* 单行紧凑流光进度坞：默认隐藏底部冗长灰框，点击节点时浮层弹出不挤压主画布 */
+.studio-pipeline-dock {
+  position: relative;
+  z-index: 24;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.studio-pipeline-dock .vpb-root {
+  overflow: visible;
+}
+
+.studio-pipeline-dock.is-compact .pag-root.is-embedded {
+  display: none;
+}
+
+.studio-pipeline-dock.is-compact .vpb-drawer {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 34;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -16px color-mix(in srgb, var(--ink) 32%, transparent);
+}
+
+/* ===========================
+ * 4. 双联空间主画布（左 38% 空间代码雷达 ⇄ 右 62% 沉浸式生产力舞台）
+ * =========================== */
+.studio-workbench-main {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.studio-split-container {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.studio-split-container .cs-split-pane {
+  gap: 0;
+  align-items: start;
+}
+
+.studio-split-container .cs-split-divider {
+  margin: 0 7px;
+  align-self: stretch;
+}
+
+.studio-console-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.studio-radar-pod {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.studio-context-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.studio-lang-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.studio-lang-dot.is-ts {
+  background: var(--data-blue);
+}
+
+.studio-lang-dot.is-py {
+  background: var(--data-amber);
+}
+
+.studio-select {
+  flex: 1 1 160px;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: var(--font-mono, monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.studio-select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.studio-lang-tag {
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-strong);
+  flex-shrink: 0;
+}
+
+.studio-lang-tag.is-ts {
+  color: var(--data-blue);
+  border-color: color-mix(in srgb, var(--data-blue) 42%, var(--line));
+  background: color-mix(in srgb, var(--data-blue) 12%, var(--surface));
+}
+
+.studio-lang-tag.is-py {
+  color: var(--data-amber);
+  border-color: color-mix(in srgb, var(--data-amber) 42%, var(--line));
+  background: color-mix(in srgb, var(--data-amber) 12%, var(--surface));
+}
+
+.studio-peek-btn {
+  padding: 4px 8px;
+  font-size: 0.73rem;
+  flex-shrink: 0;
+}
+
+/* 左翼下半舱：高频痛点胶囊 + Cursor 风格紧凑指令岛 */
+.studio-command-island {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.studio-quick-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.studio-quick-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.studio-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 5.5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 580;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.12s ease;
+}
+
+.studio-quick-chip svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.studio-quick-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-quick-chip:hover:not(:disabled),
+.studio-quick-chip.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+.studio-quick-chip:disabled {
+  opacity: 0.54;
+  cursor: not-allowed;
+}
+
+.studio-quick-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.studio-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: 0 4px 16px -10px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.studio-composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.studio-textarea {
+  width: 100%;
+  min-height: 54px;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.studio-textarea:focus {
+  outline: none;
+}
+
+.studio-textarea-code {
+  min-height: 64px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.76rem;
+}
+
+.studio-attachment-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+
+.studio-attachment-preview img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+
+.studio-attachment-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.75rem;
+}
+
+.studio-attachment-meta strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.studio-attachment-size {
+  font-size: 0.69rem;
+  color: var(--muted);
+}
+
+.studio-composer-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.studio-composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.studio-icon-tool {
+  padding: 3.5px 8px;
+  font-size: 0.73rem;
+  gap: 4px;
+}
+
+.studio-voice-wave {
+  width: 48px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.studio-composer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.studio-local-engine-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.studio-composer-submit {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.studio-draft-shortcut {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 2px 0;
+}
+
+.studio-subtle-link {
+  font-size: 0.76rem;
+  font-weight: 560;
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.studio-subtle-link:hover {
+  text-decoration: underline;
+}
+
+/* ===========================
+ * 5. 右翼主舞台与共享子组件样式（Mermaid / Explore / Modal）
+ * =========================== */
+.studio-stage-direct {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 520px;
+  animation: studioStageReveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.studio-peek-source-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.studio-peek-source-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-tint);
+}
+
+/* Explore 图谱胶片栏共享文件按钮样式 */
+.studio-file-btn {
+  text-align: left;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-family: var(--font-mono, monospace);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.studio-file-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.studio-file-btn[aria-current='true'] {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.studio-file-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Mermaid 交互图表容器共享样式 */
+.studio-mermaid-box {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.studio-mermaid-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-subtle);
+  font-size: 0.8rem;
+}
+
+.studio-mermaid-badge {
+  margin-left: 8px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.studio-mermaid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studio-mermaid-canvas {
+  padding: 14px;
+  overflow: auto;
+  min-height: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.studio-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.studio-mermaid-source {
+  padding: 10px 12px;
+  font-size: 0.76rem;
+  overflow: auto;
+}
+
+.studio-mermaid-error {
+  color: var(--error);
+  margin: 0 0 8px;
+}
+
+.studio-mermaid-loading,
+.studio-mermaid-empty {
+  padding: 16px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* 本地代码导入弹窗与错误横幅 */
+.studio-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--ink) 44%, transparent);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.studio-modal {
+  width: min(680px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 24px 48px -18px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.studio-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.studio-modal-head h2 {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 670;
+  color: var(--ink);
+}
+
+.studio-modal-desc {
+  margin: 4px 0 0;
+  font-size: 0.79rem;
+  color: var(--muted);
+}
+
+.studio-modal-label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.studio-modal-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.studio-modal-file-box {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--surface-subtle);
+}
+
+.studio-modal-file-row {
+  display: flex;
+  gap: 8px;
+}
+
+.studio-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.studio-input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.studio-error {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--error-border);
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 0.81rem;
+}
+
+/* 暗色主题层次对比度精调 */
+:root[data-theme="dark"] .studio-sample-card,
+:root[data-theme="dark"] .studio-composer,
+:root[data-theme="dark"] .studio-context-row {
+  border-color: color-mix(in srgb, var(--border-strong) 42%, var(--line));
+  box-shadow: 0 10px 26px -18px rgba(0, 0, 0, 0.46);
+}
+
+:root[data-theme="dark"] .studio-capability-item,
+:root[data-theme="dark"] .studio-quick-chip {
+  background: color-mix(in srgb, var(--surface-subtle) 65%, var(--surface));
+}
+
+:root[data-theme="dark"] .studio-quick-chip:hover:not(:disabled),
+:root[data-theme="dark"] .studio-quick-chip.is-active {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+}
+
+@keyframes studioStageReveal {
+  from {
+    opacity: 0.74;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes studioLedPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.84);
+  }
+}
+
+/* ===========================
+ * 6. 窄屏与无障碍减动效精准适配（确保 390px 零横向溢出）
+ * =========================== */
+@media (max-width: 960px) {
+  .studio-pipeline-dock.is-compact .vpb-drawer {
+    position: static;
+    margin-top: 6px;
+    box-shadow: none;
+  }
+
+  .studio-ribbon-pulse {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .studio-topbar {
+    padding: 2px 0 10px;
+  }
+
+  .studio-topbar-title {
+    flex: 1 1 100%;
+  }
+
+  .studio-topbar-actions {
+    width: 100%;
+  }
+
+  .studio-agent-capsule span {
+    max-width: 170px;
+  }
+
+  .studio-segmented-bar {
+    width: 100%;
+  }
+
+  .studio-segmented-tab {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    padding: 7px 8px;
+    font-size: 0.76rem;
+  }
+
+  .studio-sample-card {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .studio-onboarding-steps {
+    display: none;
+  }
+
+  .studio-composer-submit {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .studio-composer-submit .button-primary {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-chip-btn,
+  .studio-subtle-btn,
+  .studio-segmented-tab,
+  .studio-segmented-tab svg,
+  .studio-file-btn,
+  .studio-quick-chip,
+  .studio-sample-card,
+  .studio-composer,
+  .studio-agent-capsule,
+  .studio-agent-chevron {
+    transition: none !important;
+  }
+
+  .studio-chip-btn:active:not(:disabled),
+  .studio-quick-chip:hover:not(:disabled),
+  .studio-quick-chip.is-active,
+  .studio-sample-card:hover {
+    transform: none !important;
+  }
+
+  .studio-stage-direct,
+  .studio-agent-led.is-live {
+    animation: none !important;
+  }
+}
+
+/* ===========================
+ * 7. 四大独立空间实验室编排与光学玻璃质感增强
+ * =========================== */
+.studio-title-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--accent-border);
+  background: linear-gradient(
+    145deg,
+    var(--accent-tint) 0%,
+    var(--surface) 100%
+  );
+  color: var(--accent);
+  box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--accent) 34%, transparent);
+  flex-shrink: 0;
+}
+
+.studio-lab-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-subtle) 58%, var(--surface));
+  min-width: 0;
+}
+
+.studio-lab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 31px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.studio-lab-pill svg {
+  color: var(--subtle);
+}
+
+.studio-lab-pill:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.studio-lab-pill.is-active {
+  border-color: var(--accent-border);
+  background: var(--surface);
+  color: var(--accent-strong);
+  font-weight: 680;
+  box-shadow: 0 3px 10px -4px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.studio-lab-pill.is-active svg {
+  color: var(--accent);
+}
+
+.studio-module-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.studio-module-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: linear-gradient(
+    180deg,
+    var(--surface) 0%,
+    color-mix(in srgb, var(--surface-subtle) 35%, var(--surface)) 100%
+  );
+  text-decoration: none;
+  min-width: 0;
+  transition: border-color 0.18s ease, transform 0.16s ease, box-shadow 0.18s ease;
+}
+
+.studio-module-preview-card:hover,
+.studio-module-preview-card.is-active {
+  border-color: var(--accent-border);
+  background: linear-gradient(
+    180deg,
+    var(--accent-tint) 0%,
+    var(--surface) 88%
+  );
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -16px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.studio-mpc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.studio-mpc-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--accent-border);
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.studio-mpc-index {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--subtle);
+}
+
+.studio-module-preview-card strong {
+  font-size: 15px;
+  font-weight: 660;
+  color: var(--ink);
+}
+
+.studio-module-preview-card > span {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.studio-dedicated-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  max-width: 100%;
+  animation: studioStageReveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.studio-module-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.studio-module-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.studio-toolbar-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.studio-select-inline {
+  height: 34px;
+  max-width: 440px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: 13px;
+}
+
+@media (max-width: 960px) {
+  .studio-module-preview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .studio-module-preview-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .studio-lab-pill {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-dedicated-stage {
+    animation: none !important;
+  }
+
+  .studio-module-preview-card,
+  .studio-lab-pill {
+    transition: none !important;
+    transform: none !important;
+  }
+}

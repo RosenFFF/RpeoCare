@@ -1,3 +1,4 @@
+import { repositoryPath } from '../agent/repository';
 import { isReviewCurrent } from '../../shared/lib/pr-review-context';
 import { activePolicy } from '../workbench/policy';
 import { getPullRequestReview } from '../workbench/store';
@@ -180,6 +181,7 @@ export async function updateIssue(owner: string, url: string, number: number, in
   return item(value);
 }
 export async function publishDraft(owner: string, draft: Draft): Promise<string> {
+  if (draft.kind === 'file') return publishFileDrafts(owner, [draft]);
   const prefix = repoPath(draft.repoUrl);
   const metadata = await githubApi(owner, prefix);
   if (!metadata.permissions?.push) throw new PublishPreconditionError('当前 GitHub 账户没有该仓库的写入权限。');
@@ -204,30 +206,84 @@ export async function publishDraft(owner: string, draft: Draft): Promise<string>
     const response = await githubApi(owner, `${prefix}/pulls/${draft.number}/reviews`, { method: 'POST', write: true, body: { body: draft.content, event: 'COMMENT', commit_id: draft.baseSha } });
     return response.html_url;
   }
-  return publishFileDrafts(owner, [draft]);
+  throw new PublishPreconditionError('不支持的草稿类型。');
 }
 
 export async function publishFileDrafts(owner: string, drafts: Draft[]): Promise<string> {
   const first = drafts[0];
   const signal = AbortSignal.timeout(100_000);
   const request = (path: string, options: Parameters<typeof githubApi>[2] = {}) => githubApi(owner, path, { ...options, signal });
-  const allowed = /^(README\.md|CONTRIBUTING\.md|\.github\/(ISSUE_TEMPLATE\/bug_report\.md|pull_request_template\.md))$/;
-  if (!first || drafts.length > 4 || drafts.some(draft => draft.kind !== 'file' || draft.repoUrl !== first.repoUrl || draft.baseSha !== first.baseSha || draft.branch !== first.branch || !draft.path || !allowed.test(draft.path)) || new Set(drafts.map(draft => draft.path)).size !== drafts.length) throw new PublishPreconditionError('批次需为同仓库、同分支、同基准的 1–4 个不同文件。');
+  const patchSource = drafts.find(draft => draft.source?.type === 'maintenance-patch')?.source;
+  const patch = patchSource?.type === 'maintenance-patch' ? patchSource : undefined;
+  const localBridgeSource = drafts.find(draft => draft.source?.type === 'local-bridge')?.source;
+  const localBridge = localBridgeSource?.type === 'local-bridge' ? localBridgeSource : undefined;
+  if (!first || drafts.length > 8 || !/^[a-f0-9]{40}$/i.test(first.baseSha) || drafts.some(draft => draft.kind !== 'file' || draft.repoUrl !== first.repoUrl || draft.baseSha !== first.baseSha || draft.branch !== first.branch) || new Set(drafts.map(draft => draft.path?.toLowerCase())).size !== drafts.length) throw new PublishPreconditionError('批次需为同仓库、同分支、同基准的 1–8 个不同文件。');
+  if (patch && drafts.some(({ source }) => source?.type !== 'maintenance-patch' || source.patchId !== patch.patchId || source.taskId !== patch.taskId)) throw new PublishPreconditionError('请单独发布同一候选补丁。');
+  for (const draft of drafts) {
+    try { repositoryPath(draft.path || ''); } catch { throw new PublishPreconditionError('文件路径不安全。'); }
+    const parts = draft.path!.split('/');
+    if (parts.some(part => /[. ]$|^git~[0-9]+$|^(?:\.netrc|_netrc|\.docker|\.gnupg|\.kube|\.gitmodules|service[-_]?account(?:[.-].*)?\.json)$/i.test(part)) || drafts.some(other => other.path?.toLowerCase().startsWith(draft.path!.toLowerCase() + '/'))) throw new PublishPreconditionError('不能发布敏感路径或冲突目录。');
+    if (/(?:^|\/)(?:\.env[^/]*|id_(?:ecdsa|dsa)[^/]*|[^/]*(?:credentials?|private[-_]?key)[^/]*)(?:\/|$)|[\u007f-\u009f]|^\.github\/(?:workflows|actions)\//i.test(draft.path!)) throw new PublishPreconditionError('不能发布凭据或敏感路径。');
+  }
   const prefix = repoPath(first.repoUrl), metadata = await request(prefix);
   if (!metadata.permissions?.push) throw new PublishPreconditionError('当前 GitHub 账户没有该仓库的写入权限。');
-  if (first.branch && first.branch !== metadata.default_branch) throw new PublishPreconditionError('当前仅支持默认分支的文档改进发布；请切换默认分支重新体检。');
-  const base = await request(`${prefix}/commits/${encodeURIComponent(metadata.default_branch)}`);
-  if (base.sha !== first.baseSha) throw new PublishPreconditionError('默认分支已更新，请重新体检并生成草稿，避免覆盖新内容。');
+  if (!patch && !localBridge && first.branch && first.branch !== metadata.default_branch) throw new PublishPreconditionError('当前仅支持默认分支的文档改进发布；请切换默认分支重新体检。');
+  const targetBranch = first.branch || metadata.default_branch;
+  const base = await request(`${prefix}/commits/${encodeURIComponent(targetBranch)}`);
+  if (base.sha !== first.baseSha) throw new PublishPreconditionError('目标分支已更新，请重新生成草稿，避免覆盖新内容。');
+  const snapshot = await request(`${prefix}/git/trees/${base.commit.tree.sha}?recursive=1`);
+  if (snapshot.truncated || !Array.isArray(snapshot.tree)) throw new PublishPreconditionError('无法核对完整的固定版本目录。');
+  const entries = new Map<string, { mode: string }>(snapshot.tree.map((entry: { path: string; mode: string }) => [entry.path, entry]));
+  for (const draft of drafts) {
+    const parts = draft.path!.split('/');
+    for (let index = 1; index <= parts.length; index++) {
+      const entry = entries.get(parts.slice(0, index).join('/'));
+      if (entry && !(index === parts.length ? ['100644', '100755'] : ['040000']).includes(entry.mode)) throw new PublishPreconditionError('不能发布符号链接、子模块或冲突目录。');
+    }
+  }
   const treeEntries = [];
   for (const draft of drafts) {
     const blob = await request(`${prefix}/git/blobs`, { method: 'POST', write: true, body: { content: draft.content, encoding: 'utf-8' } });
-    treeEntries.push({ path: draft.path, mode: '100644', type: 'blob', sha: blob.sha });
+    treeEntries.push({ path: draft.path, mode: entries.get(draft.path!)?.mode || '100644', type: 'blob', sha: blob.sha });
   }
   const tree = await request(`${prefix}/git/trees`, { method: 'POST', write: true, body: { base_tree: base.commit.tree.sha, tree: treeEntries } });
-  const commit = await request(`${prefix}/git/commits`, { method: 'POST', write: true, body: { message: drafts.length === 1 ? first.title : 'docs: improve maintenance documentation', tree: tree.sha, parents: [first.baseSha] } });
+  const suffix = ` (${first.path})`;
+  const title = drafts.length === 1
+    ? first.title
+    : patch
+      ? (first.title.endsWith(suffix) ? first.title.slice(0, -suffix.length) : first.title)
+      : localBridge?.batchTitle || 'docs: improve maintenance documentation';
+  const linked = patch?.issueNumber || patch?.prNumber || localBridge?.issueNumber;
+  const verified = patch
+    ? drafts.every(draft => draft.source?.type === 'maintenance-patch' && draft.source.verified)
+    : localBridge
+      ? drafts.every(draft => draft.source?.type === 'local-bridge' && draft.source.verified)
+      : false;
+  const body = patch
+    ? [
+        `固定基准提交：${first.baseSha}`,
+        linked && `Refs #${linked}`,
+        `双版同测试对照状态：${verified ? '[已核验]' : '[待人工核验草案]'}；原候选：${patch.decisionTitle}`,
+        `证据摘要（原候选范围）：${patch.evidenceSummary}`,
+        '仅陈述已执行记录；当前文件组合须人工审阅后方可标记 Ready for Review 或合并。',
+      ].filter(Boolean).join('\n')
+    : localBridge
+      ? [
+          `固定基准提交：${first.baseSha}`,
+          `本地来源：${localBridge.rootName} (${localBridge.localBranch}@${(localBridge.sourceCommitSha || localBridge.localHeadSha).slice(0, 10)})`,
+          linked && `Refs #${linked}`,
+          `修改文件：${drafts.map(draft => draft.path).join('、')}`,
+          localBridge.gateSummary && `提交前工程门禁：${localBridge.gateSummary}`,
+          localBridge.matchedCodeowners?.length ? `匹配 CODEOWNERS 审阅人：${localBridge.matchedCodeowners.join(' ')}` : '',
+          `本机双版对照状态：${verified ? '[已通过本机双版对照验证]' : '[待维护者核验草案]'}`,
+          localBridge.provenanceMarkdown || localBridge.evidenceSummary,
+          '仅陈述已执行记录；当前 Draft PR 须人工审阅确认后方可标记 Ready for Review 或合并。',
+        ].filter(Boolean).join('\n\n')
+      : `根据 RepoCare 体检生成并经维护者确认。\n\n体检版本：${first.baseSha}\n修改文件：${drafts.map(draft => draft.path).join(', ')}`;
+  const commit = await request(`${prefix}/git/commits`, { method: 'POST', write: true, body: { message: patch || localBridge ? `${title}\n\n${body}` : title, tree: tree.sha, parents: [first.baseSha] } });
   const branch = `repocare/${first.id}`;
   await request(`${prefix}/git/refs`, { method: 'POST', write: true, body: { ref: `refs/heads/${branch}`, sha: commit.sha } });
-  const pr = await request(`${prefix}/pulls`, { method: 'POST', write: true, body: { title: drafts.length === 1 ? first.title : 'docs: improve maintenance documentation', head: branch, base: metadata.default_branch, body: `根据 RepoCare 体检生成并经维护者确认。\n\n体检版本：${first.baseSha}\n修改文件：${drafts.map(draft => draft.path).join(', ')}`, draft: true } });
+  const pr = await request(`${prefix}/pulls`, { method: 'POST', write: true, body: { title, head: branch, base: targetBranch, body, draft: true } });
   const url = String(pr.html_url || '');
   if (!url.startsWith(first.repoUrl + '/pull/') || !/^\d+$/.test(url.slice((first.repoUrl + '/pull/').length))) throw new Error('GitHub 未返回可确认的 PR 地址，请人工核对。');
   return url;

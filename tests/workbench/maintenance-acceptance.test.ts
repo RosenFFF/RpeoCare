@@ -1,6 +1,10 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { pulseReproductionWorker } from '../../src/server/reproduction/queue';
+import { reviewPatchPublication } from '../../src/server/agent/promote';
+import type { Draft } from '../../src/contracts/workbench';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
@@ -17,20 +21,94 @@ import { maintenanceTools } from '../../src/server/agent/tools';
 import { preparationFromPreflight } from '../../src/server/agent/preparation';
 import type { ClaimedTask } from '../../src/server/agent/store';
 
+function agentRequest(owner: string, body?: object, query = '') {
+  return new NextRequest('http://localhost/api/workbench/agent' + query, { method: body ? 'POST' : 'GET',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost', cookie: `repocare_audit_session=${owner}` }, body: body && JSON.stringify(body) });
+}
+
+test('promotion, offline bundle and publication decisions follow recorded paired outcomes', async () => {
+  const { owner, task, artifact, jobs } = fixture(undefined, true), patch = task.artifacts[0], context = artifact.verification;
+  const promote = (includeSharedTests = true) => POST(agentRequest(owner, { action: 'promote-patch', id: task.id, patchId: patch.id, includeSharedTests }));
+  const bundle = () => GET(agentRequest(owner, undefined, `?id=${task.id}&bundle=${patch.id}`));
+  const initial = await promote(false); assert.equal(initial.status, 200);
+  const first = (await initial.json()).drafts; assert.equal(first.length, 1); assert.equal(first[0].source.verified, false);
+  assert.match(await (await bundle()).text(), /\[待人工核验草案\]/);
+  for (const job of jobs) {
+    const patched = job.verificationRole === 'patched';
+    updateReproductionJob(owner, job.id, { status: patched ? 'reproduced' : 'not-reproduced', totalAttempts: 3,
+      verification: { ...context, confirmedAt: task.updatedAt, confirmedRequirementIds: context.requirements.map(row => row.id) },
+      attemptHistory: [1, 2, 3].map(index => ({ index, summary: '', durationMs: 1, startedAt: task.updatedAt, finishedAt: task.updatedAt, result: patched ? 'reproduced' : 'not-reproduced', environmentFingerprint: 'same-environment', steps: [
+        { type: 'run-test', phase: 'verify', command: context.requirements[0].command, code: patched ? 0 : 1, ok: patched, stdout: patched ? '' : 'EMPTY_EXPECTED', failureKind: patched ? undefined : 'assertion' },
+        { type: 'run-test', phase: 'verify', command: context.regressionCommands[0], code: 0, ok: true },
+      ] })) });
+  }
+  const result = await (await promote()).json(), drafts: Draft[] = result.drafts;
+  assert.equal(drafts.length, 2); assert.equal(drafts[0].id, first[0].id);
+  assert.deepEqual(drafts.map(row => row.path), ['value.py', 'test_value.py']);
+  assert.ok(drafts.every(row => row.source?.type === 'maintenance-patch' && row.source.verified && row.source.verificationPairId === context.pairId));
+  assert.deepEqual(result.task.artifacts[0].promotedDraftIds, drafts.map(row => row.id));
+  assert.deepEqual((await (await promote()).json()).drafts, drafts);
+  const [partial] = reviewPatchPublication(owner, drafts.slice(0, 1)); assert.ok(partial.source?.type === 'maintenance-patch' && !partial.source.verified);
+  const response = await bundle(); assert.match(response.headers.get('content-disposition')!, /repocare-pr-bundle-/); assert.match(response.headers.get('content-type')!, /text\/markdown/);
+  const markdown = await response.text(); assert.match(markdown, /\[已核验\]/); assert.ok(markdown.includes(context.baseSha)); assert.ok(markdown.includes(context.regressionCommands[0]));
+  const workspace = mkdtempSync(join(root, 'apply-')); writeFileSync(join(workspace, 'value.py'), 'old');
+  execFileSync('git', ['apply', '--check', '-'], { cwd: workspace, input: markdown.split('```diff\n')[1].split('\n```')[0] + '\n' });
+  const candidate = getReproductionJob(owner, jobs[1].id); candidate.attemptHistory[0].steps![1].code = 1; candidate.attemptHistory[0].steps![1].ok = false;
+  updateReproductionJob(owner, candidate.id, { status: 'not-reproduced', attemptHistory: candidate.attemptHistory });
+  assert.match((await (await promote()).json()).error, /引入回归/); assert.match(await (await bundle()).text(), /\[阻断警告\]/);
+  assert.throws(() => reviewPatchPublication(owner, drafts), /引入回归/);
+  const latest = getTask(owner, task.id)!; latest.artifacts.find(entry => entry.id === artifact.id)!.superseded = true;
+  workbenchDb().prepare('UPDATE maintenance_tasks SET state=? WHERE owner=? AND id=?').run(JSON.stringify(latest), owner, task.id);
+  assert.match((await (await promote()).json()).error, /引入回归/);
+});
+
+test('paired preflight and confirmation reuse checks, tolerate unrelated comments and roll back together', async t => {
+  const { owner, task, artifact, jobs } = fixture(undefined, true);
+  process.env.REPOCARE_REPRO_ENABLED = 'true'; t.after(() => { delete process.env.REPOCARE_REPRO_ENABLED; }); pulseReproductionWorker('m4-test');
+  const input = { id: task.id, artifactId: artifact.id, fingerprint: artifact.verification.fingerprint };
+  const post = (action: string, extra = {}) => POST(agentRequest(owner, { action, ...input, ...extra }));
+  const unrelated = createReproductionJob(owner, { repoUrl: task.repoUrl, issueNumber: 1, commitSha: task.commitSha!, sourceUpdatedAt: task.sourceUpdatedAt!, plan: jobs[0].plan }); updateReproductionJob(owner, unrelated.id, { status: 'queued' });
+  assert.equal((await post('preflight-pair')).status, 400); assert.ok(jobs.every(job => !getReproductionJob(owner, job.id).preflightJobId));
+  updateReproductionJob(owner, unrelated.id, { status: 'cancelled' });
+  const checks = (await (await post('preflight-pair')).json()).jobs; assert.equal(checks.length, 2);
+  assert.deepEqual((await (await post('preflight-pair')).json()).jobs, checks);
+  jobs.forEach((job, index) => updateReproductionJob(owner, checks[index].id, { status: 'reproduced', preflight: { status: 'ready', checkedAt: new Date().toISOString(), planHash: verificationHash(job.plan), commitSha: job.commitSha!, runnerImageId: 'runner', runtime: {}, checks: [], limitations: [] } }));
+  assert.deepEqual((await (await post('preflight-pair')).json()).jobs.map((job: { id: string }) => job.id), checks.map((job: { id: string }) => job.id));
+  const extra = { confirmed: true, environmentConfirmed: true, requirementIds: artifact.verification.requirements.map(row => row.id) };
+  assert.equal((await post('confirm-pair', { ...extra, environmentConfirmed: false })).status, 400);
+  const issue = { number: 1, title: 'Empty input', body: 'Handle empty input.', updated_at: 'later' };
+  const quoted = { id: 7, body: 'Empty input must return zero.' }; let head = task.commitSha;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/issues/1')) return Response.json(issue);
+    if (url.includes('/comments?')) return Response.json([quoted, { id: 8, body: '+1' }]);
+    if (url.endsWith('/commits/main')) return Response.json({ sha: head });
+    if (url.endsWith('/example/project')) return Response.json({ private: false, default_branch: 'main' });
+    throw new Error('Unexpected URL: ' + url);
+  });
+  for (const key of ['body', 'title'] as const) { const original = issue[key]; issue[key] += '!'; assert.equal((await post('confirm-pair', extra)).status, 400); issue[key] = original; }
+  quoted.body += ' More context.'; head = 'b'.repeat(40); assert.equal((await post('confirm-pair', extra)).status, 400); head = task.commitSha;
+  const quote = quoted.body; quoted.body = 'Withdrawn'; assert.equal((await post('confirm-pair', extra)).status, 400); quoted.body = quote;
+  updateReproductionJob(owner, unrelated.id, { status: 'queued' }); assert.equal((await post('confirm-pair', extra)).status, 400);
+  assert.ok(jobs.every(job => getReproductionJob(owner, job.id).status === 'awaiting-confirmation')); updateReproductionJob(owner, unrelated.id, { status: 'cancelled' });
+  const confirmed = await post('confirm-pair', extra); assert.equal(confirmed.status, 200); assert.equal((await confirmed.json()).jobs.length, 2);
+  assert.ok(jobs.every(job => getReproductionJob(owner, job.id).verification?.confirmedAt)); assert.match(getTask(owner, task.id)!.events.at(-1)!.message, /新评论/);
+});
+
 const root = mkdtempSync(join(tmpdir(), 'repocare-acceptance-'));
 process.env.REPOCARE_DB_PATH = join(root, 'test.sqlite');
 after(() => { db().close(); rmSync(root, { recursive: true, force: true }); });
-function fixture() {
+function fixture(targetCommand = 'python3 -m pytest test_value.py::test_empty -q', delivery = false) {
   const owner = crypto.randomUUID(), repoUrl = 'https://github.com/example/project';
   saveConnection(owner, { name: 'mock', provider: 'custom', protocol: 'openai-completions', baseUrl: 'https://model.example/v1', modelId: 'mock', apiKey: 'mock', keyAction: 'replace', contextWindow: 128000, maxTokens: 1024 });
   const created = createTask(owner, { repoUrl }, { kind: 'issue', number: 1, goal: '修复空值并准备验证方案' });
   const claim = claimTask('acceptance-worker')!; assert.equal(claim.task.id, created.id);
   claim.task.commitSha = 'a'.repeat(40); claim.task.sourceUpdatedAt = '2026-10-17T00:00:00Z';
-  const item = { number: 1, body: 'Empty input must return zero.', updatedAt: claim.task.sourceUpdatedAt };
+  const quote = 'Empty input must return zero.';
+  const item = { number: 1, title: 'Empty input', body: delivery ? 'Handle empty input.' : quote, comments: delivery ? [{ id: 7, body: quote }] : [], updatedAt: claim.task.sourceUpdatedAt };
   claim.internal.cache = { visibility: 'public', item: JSON.stringify(item) };
-  const requirements = [{ text: 'Handle empty input', quote: item.body, command: 'python3 -m pytest test_value.py::test_empty -q', failureSignal: 'EMPTY_EXPECTED', changedPaths: ['value.py'] }];
+  const requirements = [{ text: 'Handle empty input', quote, command: targetCommand, failureSignal: 'EMPTY_EXPECTED', changedPaths: ['value.py'] }];
   const patch = { id: crypto.randomUUID(), kind: 'patch' as const, title: '候选', createdAt: '', evidenceIds: [], files: [{ path: 'value.py', before: 'old', after: 'new' }, { path: 'test_value.py', before: '', after: 'test', created: true }] };
-  const prepared = prepareMaintenanceVerification({ task: claim.task, patch, item: item as never, plan: maintenanceTestPlan({ requirements }), requirements, policyRevision: 0 });
+  const prepared = prepareMaintenanceVerification({ task: claim.task, patch, item: item as never, plan: maintenanceTestPlan({ requirements, regressionCommands: delivery ? ['python3 -m pytest test_value.py::test_normal -q'] : [] }), requirements, policyRevision: 0 });
   const jobs = [prepared.baseline, prepared.patched].map((plan, i) => createReproductionJob(owner, { repoUrl, commitSha: claim.task.commitSha!, issueNumber: 1, sourceUpdatedAt: claim.task.sourceUpdatedAt!, agentTaskId: created.id, plan, verificationRole: i ? 'patched' : 'baseline', verification: prepared.verification }));
   const artifact = { id: crypto.randomUUID(), kind: 'verification' as const, title: '对照', createdAt: '', evidenceIds: [], patchId: patch.id, verification: prepared.verification, jobIds: jobs.map(job => job.id) };
   claim.task.artifacts = [patch, artifact]; claim.task.status = 'awaiting-confirmation'; saveClaim(claim);
@@ -135,4 +213,22 @@ test('acceptance HTTP requires origin and ownership; export retains source and o
   const added = (await response.json()).task.artifacts.at(-1);
   const exported = await GET(new NextRequest(`http://localhost/api/workbench/agent?id=${p.task.id}&export=${added.id}`, { headers: { cookie: `repocare_audit_session=${p.owner}` } }));
   const record = await exported.json(); assert.equal(record.context.acceptanceSource.declaration, 'withheld'); assert.equal(record.assessment.state, 'unconfirmed');
+});
+
+for (const [target, extension] of [['node --test value.test.mjs', '.test.mjs'], ['npx tsx --test value.test.ts', '.test.ts']]) test('Node acceptance creates a separate named test pair: ' + target, () => {
+  const p = fixture(target);
+  const content = 'import {test, it} from "node:test";\ntest("empty input", () => {});\nit("normal", () => {});';
+  const input = { ...p.input, content, targets: [{ ...p.input.targets[0], testName: 'empty input' }], normalTests: ['normal'], setupCommands: ['npm ci'] };
+  assert.throws(() => prepareAcceptance(p.owner, p.task.id, { ...input, normalTests: ['undefined case'] }), /测试定义/);
+  const task = prepareAcceptance(p.owner, p.task.id, input);
+  const artifact = task.artifacts.at(-1)!;
+  assert.ok(artifact.verification!.acceptanceSource!.testPath.endsWith(extension));
+  assert.equal(artifact.verification!.ecosystem, 'node');
+  for (const id of artifact.jobIds!) {
+    const job = getReproductionJob(p.owner, id);
+    assert.equal(job.status, 'awaiting-confirmation');
+    assert.ok(job.plan.setup.some(step => step.command === 'npm ci'));
+    assert.match(job.plan.steps[0].command!, /--test-name-pattern .*empty input/);
+    assert.ok(job.plan.setup.some(step => step.content === content));
+  }
 });

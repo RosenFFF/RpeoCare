@@ -108,7 +108,7 @@ export function PullVoyage({ items, busy, onOpen }: Props) {
       <div className="runway-layout">
         <PullRunway items={rows.map(row => row.item)} selected={pullIdentity(active.item)} busy={busy} onSelect={item => { const row = rows.find(candidate => candidate.item.number === item.number); if (row) selectNode(row.original); }} />
         <aside className="runway-panel" ref={panel} aria-label="选中 PR 的观察面板" aria-live="polite">
-          <header className="runway-panel-head"><span className={`runway-chip type-${type}`}><TypeIcon size={13} aria-hidden="true" />{pullTypes[type]}</span><span className={`runway-chip ${active.item.isDraft ? 'is-draft' : 'is-open'}`}>{active.item.isDraft ? '草稿' : 'Open PR'}</span><a className="runway-panel-link" href={active.item.url} target="_blank" rel="noreferrer" aria-label={`在 GitHub 打开 PR #${active.item.number}`} title="在 GitHub 打开"><ExternalLink size={14} aria-hidden="true" /></a></header>
+          <header className="runway-panel-head"><span className={`runway-chip type-${type}`}><TypeIcon size={13} aria-hidden="true" />{pullTypes[type]}</span><span className={`runway-chip ${active.item.isDraft ? 'is-draft' : 'is-open'}`}>{active.item.isDraft ? '草稿' : '开放中'}</span><a className="runway-panel-link" href={active.item.url} target="_blank" rel="noreferrer" aria-label={`在 GitHub 打开 PR #${active.item.number}`} title="在 GitHub 打开"><ExternalLink size={14} aria-hidden="true" /></a></header>
           <span className="runway-panel-number">#{active.item.number}</span>
           <h3>{active.item.title}</h3>
           <p className="runway-panel-meta">{active.item.author || '未知作者'} · {idleLabel(days)}</p>

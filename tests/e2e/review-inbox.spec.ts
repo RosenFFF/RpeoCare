@@ -99,14 +99,15 @@ test('one PR and zero PR never create fake right panels or trigger auto analysis
   await page.locator('.review-page').screenshot({path:'output/playwright/inbox-pr-empty.png'});
 });
 test('disconnected project has one compact connection state',async({page})=>{
-  await setup(page,[],false);await page.goto('/issues');await expect(page.getByRole('heading',{name:'连接项目后，再开始审阅'})).toBeVisible();await expect(page.locator('.issue-detail-panel')).toHaveCount(0);
-  await expect(page.getByRole('link',{name:'连接 GitHub 项目',exact:true})).toHaveAttribute('href','/projects');
+  await setup(page,[],false);await page.goto('/issues');await expect(page.getByRole('heading',{name:'尚未连接项目'})).toBeVisible();await expect(page.locator('.issue-detail-panel')).toHaveCount(0);
+  await page.getByRole('button', { name: '快速连接' }).click();
+  await expect(page.getByLabel('GitHub 仓库地址')).toBeFocused();
 });
 
 test('failed reads are not empty success; batch analysis respects the filtered page',async({page})=>{
   await setup(page,issues);let fail=true;let numbers:number[]=[];
   await page.route('**/api/workbench/items**',r=>r.fulfill(fail?{status:502,json:{error:'GitHub 请求失败（502）'}}:{json:{items:issues}}));
-  await page.route('**/api/workbench/triage',r=>{numbers=r.request().postDataJSON().numbers;return r.fulfill({json:{triages:[],errors:[]}});});
+  await page.route('**/api/workbench/triage',r=>{const body=r.request().postDataJSON();numbers=body.numbers ?? (typeof body.number==='number'?[...numbers,body.number]:[]);return r.fulfill({json:{triage:{...triage,number:body.number ?? 39},triages:[],errors:[]}});});
   await page.goto('/issues');await showList(page,'Issue');await expect(page.getByRole('heading',{name:'数据暂时无法读取'})).toBeVisible();await expect(page.getByRole('heading',{name:'当前页没有开放 Issue'})).toHaveCount(0);
   fail=false;await page.getByRole('button',{name:'刷新 Issue',exact:true}).click();await expect(page.locator('.inbox-row')).toHaveCount(3);
   await page.getByRole('textbox',{name:'搜索 Issue'}).fill('delimiter');

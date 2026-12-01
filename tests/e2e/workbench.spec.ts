@@ -2,6 +2,8 @@ import { test, expect, showList } from './fixtures';
 
 test('report hides inspector and all input composers', async ({ page }) => {
   await page.goto('/audit?new=1');
+  await page.locator('summary', { hasText: '离线验证' }).click();
+  await page.getByRole('button', { name: /体检内置示例（无需模型）/ }).click();
   await expect(page.getByRole('button', { name: '体检报告', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '体检报告', exact: true }).click();
   await expect(page.locator('.as-inspector-shell')).toHaveAttribute('inert', '');
@@ -23,8 +25,15 @@ test('first entry opens audit; empty overview has no demonstration values', asyn
   await page.goto('/workspace');
   await expect(page).toHaveURL(/\/audit\?new=1/);
   await page.goto('/overview');
-  await expect(page.getByRole('heading', { name: '从一个真实项目开始维护' })).toBeVisible();
-  await expect(page.getByRole('region', { name: '项目维护地图' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '项目概览', level: 1 })).toBeVisible();
+  await expect(page.getByLabel('GitHub 仓库地址')).toBeInViewport({ ratio: 1 });
+  const map = page.getByRole('region', { name: '项目维护地图' });
+  await expect(map).toBeVisible();
+  await expect(map.getByText('地图预览', { exact: true }).first()).toBeVisible();
+  await expect(map.locator('.care-node b')).toHaveText(['—', '—', '—', '—']);
+  await map.getByRole('button', { name: '查看Issue 分诊' }).click();
+  await expect(map.locator('.care-detail-number')).toContainText('待连接项目');
+  await expect(map.getByRole('link', { name: '连接项目' })).toHaveAttribute('href', '#connect-project');
   await expect(page.getByText('csv-kit', { exact: true })).toHaveCount(0);
 });
 test('overview keeps 3d and uses report data; unavailable counts do not become zero', async ({ page }) => {
@@ -47,8 +56,9 @@ test('overview updates after first completion and preserves report after retry f
   await page.route('**/api/workbench/counts', route => route.fulfill({ json: { repoUrl: report.repository.url, issues: 2, pulls: 1 } }));
   await page.goto('/overview');
   await expect(page.getByRole('heading', { name: '项目体检正在进行中' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '项目维护地图' })).toBeVisible();
   state = completedOverview;
-  await expect(page.getByRole('region', { name: '项目维护地图' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('link', { name: '查看体检报告', exact: true }).first()).toBeVisible({ timeout: 15000 });
   state = { ...completedOverview, latestRun: { id: 'retry', status: 'failed', error: 'network' } };
   await expect(page.getByText('最新体检未完成，已保留上一份成功报告。')).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole('region', { name: '项目维护地图' })).toBeVisible();
@@ -100,3 +110,36 @@ test('issue focus mode expands details and presents an auditable reproduction pl
   await page.getByRole('button', { name: /返回 Issue 列表/ }).click();
   await expect(page.locator('.review-workspace')).not.toHaveClass(/is-focused/);
 });
+
+test('offline sample runs a real rules audit, ranks gaps and prepares reviewable drafts', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto('/audit?new=1');
+
+  const submitted = page.waitForResponse(response => response.url().endsWith('/api/audit/runs') && response.request().method() === 'POST');
+  await page.locator('summary', { hasText: '离线验证' }).click();
+  await page.getByRole('button', { name: /体检内置示例（无需模型）/ }).click();
+  const created = await submitted;
+  expect(created.status()).toBe(202);
+  const queued = await created.json();
+  expect(queued.status).toBe('queued');
+  expect(queued.report).toBeUndefined();
+  const openReportBtn = page.getByRole('button', { name: '打开完整报告', exact: true });
+  await expect(openReportBtn).toBeVisible({ timeout: 15000 });
+  await openReportBtn.click();
+  await expect(page.getByRole('region', { name: '体检整改与草稿' })).toBeVisible({ timeout: 10000 });
+
+  await page.getByRole('button', { name: '生成整改计划', exact: true }).click();
+  await expect(page.locator('.aw-priority-row').first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.aw-prio-tag.is-p0').first()).toHaveText('P0');
+
+  await page.getByRole('button', { name: /一键起草全部待完善文件/ }).click();
+  const reviewLink = page.getByRole('link', { name: /前往审阅 \d+ 份草稿/ });
+  await expect(reviewLink).toBeVisible({ timeout: 15000 });
+
+  await reviewLink.click();
+  await expect(page).toHaveURL(/\/improvements/);
+  await expect(page.getByText('.github/workflows/ci.yml').first()).toBeVisible();
+  await ctx.close();
+});
+

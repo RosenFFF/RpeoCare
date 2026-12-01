@@ -1,20 +1,22 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { ensureSameOrigin, errorResponse, jsonResponse, session, smallJson } from '@/server/audit/http';
-import { getProject, getReproductionJob, queueReproductionJob } from '@/server/workbench/store';
+import { getProject, getReproductionJob } from '@/server/workbench/store';
 import { agentWorkerOnline, archiveMemory, contextualTask, createTask, getTask, listTasks, memories, mutateTask, remember } from '@/server/agent/store';
 import { reproductionWorkerOnline } from '@/server/reproduction/queue';
-import { getBranchCommit, getItem, getPullRequestReviewContext } from '@/server/github/api';
 import type { MaintenanceTask } from '@/contracts/agent';
 import { activePolicy } from '@/server/workbench/policy';
-import { verificationSourceFingerprint, verificationHash } from '@/server/workbench/maintenance-verification';
 import { assessVerification, verificationCoverage } from '@/shared/lib/maintenance-verification';
-import { planPrerequisites, reportPrerequisites, requiresPythonPreflight } from '@/shared/lib/execution-readiness';
-import { assertEnvironmentPreflight, prerequisiteReviewSchema, requestEnvironmentPreflight, reviewPrerequisites } from '@/server/agent/readiness';
+import { reportPrerequisites } from '@/shared/lib/execution-readiness';
+import { confirmExecution, requestPairEnvironmentPreflight, prerequisiteReviewSchema, requestEnvironmentPreflight, reviewPrerequisites } from '@/server/agent/readiness';
 import { acceptanceInputSchema, prepareAcceptance } from '@/server/agent/acceptance';
+import { promotePatch, patchBundle } from '@/server/agent/promote';
 export const runtime = 'nodejs';
 const id = z.string().uuid();
 const actions = z.discriminatedUnion('action', [
+    z.object({ action: z.literal('promote-patch'), id, patchId: id, includeSharedTests: z.boolean().optional() }).strict(),
+    z.object({ action: z.literal('preflight-pair'), id, artifactId: id, fingerprint: z.string().min(1).max(100) }).strict(),
+    z.object({ action: z.literal('confirm-pair'), id, artifactId: id, fingerprint: z.string().regex(/^[a-f0-9]{64}$/), confirmed: z.literal(true), requirementIds: z.array(z.string().max(40)).min(1).max(8), environmentConfirmed: z.boolean().optional() }).strict(),
     acceptanceInputSchema.extend({ action: z.literal('prepare-acceptance'), id }).strict(),
     prerequisiteReviewSchema.extend({ action: z.literal('review-prerequisites'), id }).strict(),
     z.object({ action: z.literal('preflight'), id, artifactId: id, fingerprint: z.string().min(1).max(100), jobId: id }).strict(),
@@ -43,6 +45,11 @@ export async function GET(request: NextRequest) {
         const kind=request.nextUrl.searchParams.get('kind'),number=Number(request.nextUrl.searchParams.get('number'))||undefined,anchor=request.nextUrl.searchParams.get('anchor')||undefined;
         const scoped=kind&&['issue','pr','docs','repository'].includes(kind);
         const task = id ? ownedTask(owner, id, project) : scoped?contextualTask(owner,project.repoUrl,project.branch,kind as MaintenanceTask['kind'],number,anchor)||undefined:undefined;
+        const bundle = request.nextUrl.searchParams.get('bundle');
+        if (bundle !== null) {
+            if (!id || !task) throw new Error('请选择当前任务。');
+            return patchBundle(owner, task, bundle);
+        }
         const jobs = task?.artifacts.flatMap(a => a.jobIds || []).map(id => getReproductionJob(owner, id)) || [];
         jobs.push(...jobs.filter(job => job.preflightJobId).map(job => getReproductionJob(owner, job.preflightJobId!)));
         if (task) {
@@ -80,6 +87,7 @@ export async function POST(request: NextRequest) {
             return jsonResponse({ ok: true });
         }
         const task = ownedTask(owner, input.id, project);
+        if (input.action === 'promote-patch') return jsonResponse(promotePatch(owner, task.id, input.patchId, input.includeSharedTests));
         if (input.action === 'prepare-acceptance') {
             const { action: _action, id: _id, ...proposal } = input;
             return jsonResponse({ task: prepareAcceptance(owner, task.id, proposal) });
@@ -88,38 +96,16 @@ export async function POST(request: NextRequest) {
             const { action: _action, id: _id, ...review } = input;
             return jsonResponse({ task: reviewPrerequisites(owner, task.id, review) });
         }
-        if (input.action === 'preflight') {
+        if (input.action === 'preflight' || input.action === 'preflight-pair') {
             if (process.env.REPOCARE_REPRO_ENABLED !== 'true' || !reproductionWorkerOnline()) throw new Error('请先启用隔离执行器并启动复现Worker。');
+            if (input.action === 'preflight-pair') return jsonResponse(requestPairEnvironmentPreflight(owner, task.id, input));
             return jsonResponse({ job: requestEnvironmentPreflight(owner, task.id, input) });
         }
         if (input.action === 'remember')
             return jsonResponse({ memory: remember(owner, task, input.content, input.evidenceIds) });
-        if (input.action === 'confirm') {
-            if (!task.artifacts.some(a => !a.superseded && a.jobIds?.includes(input.jobId)))
-                throw new Error('复现计划不属于当前任务。');
-            if (['cancelled', 'running', 'queued'].includes(task.status))
-                throw new Error('请等待调查结束并审阅当前方案后执行。');
-            if (process.env.REPOCARE_REPRO_ENABLED !== 'true' || !reproductionWorkerOnline())
-                throw new Error('请先启用Docker隔离执行器并启动复现Worker。');
-            const job = getReproductionJob(owner, input.jobId);
-            if (job.commitSha !== (job.verification?.baseSha || task.commitSha) || job.repoUrl !== task.repoUrl || job.sourceUpdatedAt !== task.sourceUpdatedAt || job.verification?.headSha && job.verification.headSha !== task.commitSha)
-                throw new Error('任务版本不一致，请新建调查。');
-            if (planPrerequisites(job).blockers.length || reportPrerequisites(task).blockers.length)
-                throw new Error('计划仍有缺失信息，请补充后新建方案。');
-            if (requiresPythonPreflight(job.plan)) assertEnvironmentPreflight(owner, job, input.readinessReview);
-            const item = task.kind === 'pr' ? (await getPullRequestReviewContext(owner, task.repoUrl, task.number!, request.signal)).item : await getItem(owner, task.repoUrl, 'issues', task.number!, request.signal);
-            const head = task.kind === 'pr' ? item.headSha : (await getBranchCommit(owner, task.repoUrl, task.branch, request.signal)).sha;
-            if (head !== task.commitSha || item.updatedAt !== task.sourceUpdatedAt || job.verification && (verificationSourceFingerprint(item) !== job.verification.sourceFingerprint || item.baseSha && item.baseSha !== job.verification.baseSha))
-                throw new Error('分支或Issue已更新，请基于最新版本新建任务。');
-            if (job.purpose === 'agent-verification' && !job.verification) throw new Error('此历史方案没有需求与共享测试记录，请重新准备对照。');
-            if (job.verification && verificationHash(job.plan) !== (job.verificationRole === 'baseline' ? job.verification.planHash : job.verification.patchedPlanHash)) throw new Error('验证计划指纹不匹配，请重新准备。');
-            return jsonResponse({ job: queueReproductionJob(owner, input.jobId, project.repoUrl,()=>{
-                const latest=ownedTask(owner,input.id,project);
-                if(['cancelled','running','queued'].includes(latest.status)||!latest.artifacts.some(a=>!a.superseded&&a.jobIds?.includes(input.jobId)))throw new Error('调查已变化或计划已有新版本，请刷新后审阅当前方案。');
-                if (reportPrerequisites(latest).blockers.length) throw new Error('阶段报告仍有未解决的执行前置条件。');
-                if (requiresPythonPreflight(job.plan)) assertEnvironmentPreflight(owner, getReproductionJob(owner, job.id), input.readinessReview);
-                if (job.verification && (activePolicy(owner, task.repoUrl)?.revision || 0) !== job.verification.policyRevision) throw new Error('项目规则已变化，请重新准备对照。');
-            }, input.review) });
+        if (input.action === 'confirm' || input.action === 'confirm-pair') {
+            if (process.env.REPOCARE_REPRO_ENABLED !== 'true' || !reproductionWorkerOnline()) throw new Error('请先启用Docker隔离执行器并启动复现Worker。');
+            return jsonResponse(await confirmExecution(owner, task, input, request.signal));
         }
         return jsonResponse({ task: mutateTask(owner, input.id, input.action, input.action === 'message' ? input.content : undefined) });
     }

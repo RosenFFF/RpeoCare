@@ -4,7 +4,8 @@ import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ArrowLeft, ArrowRight, ChevronRight, Clock, ExternalLink, ListTree } from 'lucide-react';
 import { BrandMark } from '@/shared/components/brand-mark';
-import { docAsset, docChapters, docGroups, docHref, docLink, docSourceUrl, type DocChapter } from './catalog';
+import { DesktopNavigationButtons } from '@/shared/components/desktop-chrome-bridge';
+import { docAsset, docChapters, docGroups, docHref, docLink, chapterSourceHref, type DocChapter } from './catalog';
 import { parseDoc, readChapterSource } from './doc-source';
 import { remarkDocs, type CalloutKind } from './remark-docs';
 import { CopyButton, DocSearch, DocThemeToggle, DocToc, MobileNav, SearchTrigger } from './doc-client';
@@ -33,7 +34,13 @@ const components: Components = {
     const code = (node as HastNode | undefined)?.children?.find(child => child.tagName === 'code');
     const className = code?.properties?.className;
     const language = (Array.isArray(className) ? className : []).map(String).find(name => name.startsWith('language-'))?.slice(9) ?? '';
-    return <div className="pd-code"><div className="pd-code-bar"><span>{languageNames[language] ?? (language || '代码')}</span><CopyButton text={hastText(code).replace(/\n$/, '')} /></div><pre>{children}</pre></div>;
+    return <figure className="pd-code">
+      <figcaption className="pd-code-bar">
+        <span>{languageNames[language] ?? (language || '代码')}</span>
+        <CopyButton text={hastText(code).replace(/\n$/, '')} />
+      </figcaption>
+      <pre tabIndex={0} role="region" aria-label="代码内容">{children}</pre>
+    </figure>;
   },
   aside: ({ node, children }) => {
     // remark hProperties reach hast unnormalised, so the attribute keeps its dashed name.
@@ -79,14 +86,17 @@ const bySlug = (slug: string) => docChapters.find(chapter => chapter.slug === sl
 const guideChapters = () => docChapters.filter(chapter => chapter.group === 'guides' && chapter.slug !== 'modules');
 
 function DocsHome({ title, lead }: { title: string; lead: string }) {
-  const topics = [['模型连接', 'settings#配置模型连接'], ['关注矩阵', 'issues#关注矩阵'], ['审查航道', 'pull-requests#审查航道'], ['隔离验证', 'deployment#启用隔离执行'], ['发布草稿', 'drafts#确认交付'], ['结果待确认', 'troubleshooting#草稿无法保存或发布']];
+  const topics = [['连接项目', 'quickstart#第-1-步连接项目'], ['3D 架构图', 'studio#查看-3d-架构图'], ['模型连接', 'settings#配置模型连接'], ['关注矩阵', 'issues#关注矩阵'], ['审查航道', 'pull-requests#审查航道'], ['发布草稿', 'drafts#确认交付']];
   return <>
     <section className="pd-hero" aria-labelledby="pd-hero-title">
       <p className="pd-eyebrow">RepoCare 产品文档</p>
       <h1 id="pd-hero-title">{title}</h1>
       <div className="pd-hero-lead"><MarkdownBlock>{lead}</MarkdownBlock></div>
       <SearchTrigger variant="hero" />
-      <p className="pd-hero-topics"><span>常用主题</span>{topics.map(([label, target]) => <Link key={label} href={`/docs/${target}`}>{label}</Link>)}</p>
+      <nav className="pd-hero-topics" aria-label="常用主题">
+        <span aria-hidden="true">常用主题</span>
+        {topics.map(([label, target]) => <Link key={label} href={`/docs/${target}`}>{label}</Link>)}
+      </nav>
     </section>
     <section className="pd-home-section" aria-labelledby="pd-start-title">
       <h2 id="pd-start-title" className="pd-section-title">从这里开始</h2>
@@ -120,12 +130,13 @@ export async function DocumentPage({ slug = '' }: { slug?: string }) {
   const previous = docChapters[position - 1];
   const next = docChapters[position + 1];
   const sections = doc.headings.filter(heading => heading.depth === 2).length;
-  const suggestions = ['quickstart', 'issues', 'pull-requests', 'settings', 'troubleshooting'].map(bySlug).map(item => ({ href: docHref(item.slug), title: item.title, description: item.description }));
+  const suggestions = ['quickstart', 'studio', 'issues', 'pull-requests', 'settings', 'troubleshooting'].map(bySlug).map(item => ({ href: docHref(item.slug), title: item.title, description: item.description }));
 
   return <div className="product-docs">
     <a className="pd-skip" href="#doc-content">跳到正文</a>
     <header className="pd-header">
       <div className="pd-header-inner">
+        <DesktopNavigationButtons showLabel fallbackHref="/chat" />
         <Link href="/docs" className="pd-brand" aria-label="RepoCare 使用手册首页"><BrandMark size={26} /><span>RepoCare</span><em>使用手册</em></Link>
         <SearchTrigger variant="header" />
         <nav className="pd-header-links" aria-label="站点导航"><Link href="/" className="pd-header-link">产品首页</Link><DocThemeToggle /><Link href="/workspace" className="pd-return">进入工作台<ArrowRight size={15} aria-hidden="true" /></Link></nav>
@@ -143,9 +154,9 @@ export async function DocumentPage({ slug = '' }: { slug?: string }) {
           {previous ? <Link href={docHref(previous.slug)} className="pd-pager-link"><span><ArrowLeft size={14} aria-hidden="true" />上一页</span><strong>{previous.nav ?? previous.title}</strong></Link> : <span />}
           {next ? <Link href={docHref(next.slug)} className="pd-pager-link is-next"><span>下一页<ArrowRight size={14} aria-hidden="true" /></span><strong>{next.title}</strong></Link> : <span />}
         </nav>
-        <footer className="pd-footer"><span>RepoCare 使用手册 · 文档与代码一同维护</span><a href={`${docSourceUrl}${chapter.file}`} target="_blank" rel="noreferrer">查看本页 Markdown 源文件<ExternalLink size={12} aria-hidden="true" /></a></footer>
+        <footer className="pd-footer"><span>RepoCare 使用手册 · 文档与代码一同维护</span><a href={chapterSourceHref(chapter)} target="_blank" rel="noreferrer">查看本页 Markdown 源文件<ExternalLink size={12} aria-hidden="true" /></a></footer>
       </main>
-      <aside className="pd-toc">{doc.headings.length > 0 && <DocToc headings={doc.headings} editHref={`${docSourceUrl.replace('/blob/', '/edit/')}${chapter.file}`} />}</aside>
+      <aside className="pd-toc">{doc.headings.length > 0 && <DocToc headings={doc.headings} />}</aside>
     </div>
   </div>;
 }

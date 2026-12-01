@@ -1,18 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { session } from '@/server/audit/http';
+import { requestOrigin, session } from '@/server/audit/http';
+import { giteeAccountSummary } from '@/server/gitee/connection';
 import { githubAccount } from '@/server/github/connection';
+import { getLocalWorkspace } from '@/server/local/bridge-service';
 import { getOverview } from '@/server/workbench/overview';
+import { getRemoteProject } from '@/server/workbench/store';
+
+function workspaceDestination(request: NextRequest) {
+  if (request.nextUrl.searchParams.get('zone') === 'local') return '/local';
+
+  const owner = session(request);
+  if (!owner) return '/audit?new=1';
+
+  // 概览会回退到本机项目，先确认远端记录，避免本机体检报告触发远端跳转。
+  const remoteProject = getRemoteProject(owner);
+  if (remoteProject) {
+    const { report, latestRun } = getOverview(owner);
+    if (report) return '/overview';
+    if (latestRun?.status === 'queued' || latestRun?.status === 'running') {
+      return `/audit?run=${encodeURIComponent(latestRun.id)}`;
+    }
+    if (remoteProject.sourceKind !== 'sample') return '/overview';
+  }
+
+  if (getLocalWorkspace(owner)) return '/local';
+  if (githubAccount(owner) || giteeAccountSummary(owner)) return '/projects';
+  return '/audit?new=1';
+}
 
 export function GET(request: NextRequest) {
-  const owner = session(request);
-  const overview = getOverview(owner);
-  const active = overview.latestRun && ['queued', 'running'].includes(overview.latestRun.status);
-  const destination = overview.report ? '/overview' : active ? `/audit?run=${overview.latestRun!.id}` : overview.project ? '/overview' : owner && githubAccount(owner) ? '/projects' : '/audit?new=1';
-  // Preserve the browser-facing host; Next may normalize 127.0.0.1 to localhost.
-  // Changing hosts here would drop the cookie that selected this project.
-  const target = new URL(destination, request.url);
-  target.host = request.headers.get('host') || request.nextUrl.host;
-  const response = NextResponse.redirect(target);
-  response.headers.set('Cache-Control', 'no-store');
-  return response;
+  const target = new URL(workspaceDestination(request), requestOrigin(request));
+  return NextResponse.redirect(target, { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -1,0 +1,470 @@
+/* Shared workspace zone palette & High-Tension Dual-Pole Wheel */
+:root {
+  --rc-ease-deck: cubic-bezier(0.22, 1, 0.36, 1);
+  --zone-local-ink: #0d746b;
+  --zone-local-surface: #f2faf8;
+  --zone-local-tint: rgba(13, 116, 107, 0.12);
+  --zone-local-border: rgba(13, 116, 107, 0.36);
+  --zone-remote-ink: #3858be;
+  --zone-remote-surface: #f3f6fe;
+  --zone-remote-tint: rgba(56, 88, 190, 0.12);
+  --zone-remote-border: rgba(56, 88, 190, 0.34);
+  --deck-shadow: rgba(28, 39, 41, 0.11);
+  --deck-highlight: rgba(255, 255, 255, 0.88);
+}
+
+:root[data-theme="dark"] {
+  --rc-ease-deck: cubic-bezier(0.22, 1, 0.36, 1);
+  --zone-local-ink: #2dd4bf;
+  --zone-local-surface: #172826;
+  --zone-local-tint: rgba(45, 212, 191, 0.15);
+  --zone-local-border: rgba(45, 212, 191, 0.38);
+  --zone-remote-ink: #93b4ff;
+  --zone-remote-surface: #1a2235;
+  --zone-remote-tint: rgba(147, 180, 255, 0.15);
+  --zone-remote-border: rgba(147, 180, 255, 0.38);
+  --deck-shadow: rgba(0, 0, 0, 0.30);
+  --deck-highlight: rgba(255, 255, 255, 0.09);
+}
+
+.rc-zone-dock {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  gap: 11px;
+}
+
+.rc-zone-dock.is-variant-drawer {
+  align-self: stretch;
+  gap: 9px;
+}
+
+.rc-zone-dock.is-variant-drawer .rc-pole-card {
+  min-height: 76px;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+
+.rc-zone-dock.is-variant-drawer .rc-pole-icon-box {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+
+.rc-zone-dock.is-variant-drawer .rc-hub-dial {
+  width: 36px;
+  height: 36px;
+}
+
+.rc-wheel-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  perspective: 840px;
+  isolation: isolate;
+}
+
+.rc-pole-card.is-pole-local {
+  --card-ink: var(--zone-local-ink);
+  --card-surface: var(--zone-local-surface);
+  --card-tint: var(--zone-local-tint);
+  --card-border: var(--zone-local-border);
+}
+
+.rc-pole-card.is-pole-remote {
+  --card-ink: var(--zone-remote-ink);
+  --card-surface: var(--zone-remote-surface);
+  --card-tint: var(--zone-remote-tint);
+  --card-border: var(--zone-remote-border);
+}
+
+.rc-pole-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 98px;
+  gap: 10px;
+  padding: 13px 13px 12px;
+  border: 1.5px solid var(--border, var(--line));
+  border-radius: 16px;
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 220ms var(--rc-ease-deck),
+    opacity 200ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease,
+    box-shadow 220ms ease;
+}
+
+.rc-pole-card.is-active {
+  z-index: 6;
+  border-color: color-mix(in srgb, var(--card-ink) 52%, var(--card-surface));
+  background-color: var(--card-surface);
+  background-image: linear-gradient(165deg, var(--deck-highlight) 0%, transparent 45%);
+  box-shadow:
+    0 2px 5px -2px var(--deck-shadow),
+    0 12px 26px -12px color-mix(in srgb, var(--card-ink) 42%, transparent);
+  transform: scale(1);
+}
+
+.rc-pole-card.is-standby {
+  z-index: 3;
+  border-color: var(--soft-border, var(--line));
+  background: color-mix(in srgb, var(--surface) 90%, var(--card-tint));
+  opacity: 0.86;
+  transform: scale(0.96);
+}
+
+.rc-wheel-stage > .is-slot-top {
+  order: 0;
+}
+
+.rc-wheel-stage > .is-slot-bottom {
+  order: 2;
+}
+
+.rc-pole-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rc-pole-icon-box {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--card-ink) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--card-ink) 22%, transparent);
+  color: var(--card-ink);
+  flex-shrink: 0;
+}
+
+.rc-pole-card.is-active .rc-pole-icon-box {
+  background: color-mix(in srgb, var(--card-ink) 18%, var(--card-surface));
+  border-color: color-mix(in srgb, var(--card-ink) 32%, transparent);
+}
+
+.rc-pole-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg));
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.rc-pole-card.is-active .rc-pole-pill {
+  background: var(--card-ink);
+  color: #ffffff;
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--card-ink) 55%, transparent);
+}
+
+:root[data-theme="dark"] .rc-pole-card.is-active .rc-pole-pill {
+  color: #0f1718;
+}
+
+.rc-pole-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.rc-pole-title,
+.rc-pole-meta {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-pole-title {
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.rc-pole-meta {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.rc-hub-wrap {
+  position: relative;
+  z-index: 12;
+  order: 1;
+  display: flex;
+  justify-content: center;
+  margin-block: -10px;
+  pointer-events: none;
+}
+
+.rc-hub-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--zone-local-ink);
+  color: #ffffff;
+  box-shadow:
+    0 0 0 3.5px var(--desktop-frame-bg, var(--bg)),
+    0 6px 16px -2px color-mix(in srgb, currentColor 32%, rgba(0, 0, 0, 0.25));
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 180ms var(--rc-ease-deck), background-color 240ms ease;
+}
+
+:root[data-theme="dark"] .rc-hub-dial {
+  color: #0e1617;
+}
+
+.rc-zone-dock[data-zone="remote"] .rc-hub-dial {
+  background: var(--zone-remote-ink);
+}
+
+.rc-hub-dial::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgb(255 255 255 / 32%);
+  border-bottom-color: rgb(0 0 0 / 14%);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.rc-hub-dial-icon {
+  display: block;
+  pointer-events: none;
+}
+
+.rc-zone-dock :is(.rc-pole-card, .rc-hub-dial, .rc-bridge-pill):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rc-pole-card.is-standby:hover {
+    border-color: var(--card-border);
+    background: var(--card-surface);
+    opacity: 1;
+    transform: scale(0.99);
+  }
+
+  .rc-hub-dial:hover {
+    transform: scale(1.08);
+  }
+}
+
+.rc-pole-card:active {
+  transform: scale(0.97);
+}
+
+.rc-hub-dial:active {
+  transform: scale(0.91);
+}
+
+/* 3D 摩天轮上下弧线互换关键帧 */
+@keyframes rc-orbit-up-to-top {
+  0% {
+    transform: translate3d(0, 84px, -26px) scale(0.92) rotateX(-14deg);
+    opacity: 0.68;
+  }
+  52% {
+    transform: translate3d(-2px, 22px, 22px) scale(1.04) rotateX(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes rc-orbit-down-to-bottom {
+  0% {
+    transform: translate3d(0, -84px, 14px) scale(1.02) rotateX(10deg);
+    opacity: 1;
+  }
+  52% {
+    transform: translate3d(2px, -24px, -26px) scale(0.90) rotateX(-6deg);
+    opacity: 0.64;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.96) rotateX(0deg);
+    opacity: 0.86;
+  }
+}
+
+@keyframes rc-hub-dial-spin {
+  from {
+    transform: rotate(0deg) scale(0.9);
+  }
+  to {
+    transform: rotate(180deg) scale(1);
+  }
+}
+
+.rc-zone-dock[data-flipping]:not([data-instant="true"]) .is-slot-top {
+  animation: rc-orbit-up-to-top 380ms var(--rc-ease-deck) both;
+}
+
+.rc-zone-dock[data-flipping]:not([data-instant="true"]) .is-slot-bottom {
+  animation: rc-orbit-down-to-bottom 380ms var(--rc-ease-deck) both;
+}
+
+.rc-zone-dock[data-flipping]:not([data-instant="true"]) .rc-hub-dial-icon {
+  animation: rc-hub-dial-spin 380ms var(--rc-ease-deck) both;
+}
+
+.rc-zone-dock[data-instant="true"] :is(.rc-pole-card, .rc-hub-dial) {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root[data-sidebar-collapsed="true"] .rc-pole-card.is-active {
+  box-shadow:
+    0 2px 6px -2px var(--deck-shadow),
+    0 14px 28px -12px color-mix(in srgb, var(--card-ink) 48%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+   跨区双向证据桥胶囊 (Workspace Bridge Capsule)
+   -------------------------------------------------------------------------- */
+.rc-bridge-pill {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  font-size: 11.5px;
+  text-align: center;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 1px solid var(--soft-border);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    transform 140ms var(--rc-ease-deck),
+    border-color 160ms var(--rc-ease-deck),
+    background-color 160ms var(--rc-ease-deck),
+    color 160ms ease;
+}
+
+.rc-bridge-pill.is-idle {
+  border-style: dashed;
+}
+
+.rc-bridge-pill:active:enabled {
+  transform: scale(0.98);
+}
+
+.rc-bridge-pill:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.rc-bridge-pill.is-linked {
+  border-color: color-mix(in srgb, var(--accent-border) 78%, var(--soft-border));
+  background: color-mix(in srgb, var(--accent-tint) 68%, var(--surface));
+  color: var(--ink);
+}
+
+.rc-bridge-pill.is-autolink {
+  border-color: var(--zone-local-border);
+  background: var(--zone-local-tint);
+  color: var(--zone-local-ink);
+}
+
+.rc-bridge-pill.is-task {
+  border-color: color-mix(in srgb, var(--amber) 48%, var(--soft-border));
+  background: color-mix(in srgb, var(--warning-bg) 72%, var(--surface));
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rc-bridge-pill:hover:enabled {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--surface) 82%, var(--accent-tint));
+    color: var(--ink);
+  }
+}
+
+.rc-bridge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.rc-bridge-dot.is-green {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.rc-bridge-copy {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.rc-bridge-copy strong {
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.rc-bridge-arrow {
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-wheel-stage {
+    perspective: none;
+  }
+
+  .rc-zone-dock :is(.rc-pole-card, .rc-hub-dial, .rc-hub-dial-icon, .rc-bridge-pill) {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

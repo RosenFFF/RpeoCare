@@ -1,0 +1,38 @@
+name: RepoCare receipt gate
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a pinned RepoCare checkout
+        shell: bash
+        env:
+          TOOL_REPO: ${{ vars.REPOCARE_REPOSITORY }}
+          TOOL_COMMIT: ${{ vars.REPOCARE_COMMIT }}
+        run: '[[ "$TOOL_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$TOOL_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+      # Set repository variables to the trusted RepoCare owner/repo and a reviewed full commit SHA.
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.REPOCARE_REPOSITORY }}
+          ref: ${{ vars.REPOCARE_COMMIT }}
+          path: repocare
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: repocare/package-lock.json
+      - run: npm ci
+        working-directory: repocare
+      - run: npm run repocare -- audit ../project
+        working-directory: repocare
+      # Point to a trusted receipt for this change; replay does not authenticate its producer.
+      - run: npm run repocare -- verify ../project/receipt.json --strict-pass
+        working-directory: repocare

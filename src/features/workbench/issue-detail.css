@@ -43,13 +43,46 @@
 .issue-detail-layout .issue-detail-section{padding:26px 28px}
 .issue-detail-layout .issue-section-heading h3{font-size:17px}
 .issue-detail-layout .issue-section-count{font-size:12px}
-.issue-detail-layout .issue-section-kicker{font-size:10px}
 .issue-detail-layout .issue-timeline-meta{font-size:12px;line-height:1.8;flex-wrap:wrap}
 .issue-detail-layout .issue-timeline-meta strong{font-size:14px}
-.issue-detail-layout .issue-language-label{font-size:12px}
-.issue-detail-layout .issue-language-columns>div{padding:16px}
-.issue-detail-layout .issue-language-columns pre,.issue-detail-layout .issue-language-columns p{font-size:14px;line-height:1.85;max-height:420px;overflow-wrap:anywhere}
-.issue-detail-layout .issue-language-columns{gap:16px}
+.issue-language-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1px;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--line);
+  overflow: hidden;
+}
+.issue-language-columns > div {
+  min-width: 0;
+  padding: clamp(14px, 2vw, 22px);
+  background: var(--surface);
+}
+.issue-language-columns .issue-translation {
+  background: color-mix(in srgb, var(--accent-tint) 60%, var(--surface));
+}
+.issue-language-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.issue-translation .issue-language-label { color: var(--accent-strong); }
+.issue-detail-layout .issue-language-columns :is(pre, p) {
+  max-height: 420px;
+  margin: 10px 0 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink);
+}
 .issue-detail-layout .issue-detail-followup{display:grid;grid-template-columns:1fr;align-items:start;padding:24px 28px;gap:24px;background:var(--surface-subtle)}
 .issue-detail-layout .issue-detail-followup.has-review{grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr)}
 .issue-detail-layout .issue-review-card{margin:0;padding:20px;background:var(--surface)}

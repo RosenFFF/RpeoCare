@@ -1,0 +1,282 @@
+.scdr-edge-trigger {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 44;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 34px;
+  padding: 13px 0;
+  border-radius: 12px 0 0 12px;
+  border: 1px solid var(--line);
+  border-right: 0;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: -6px 8px 22px -10px color-mix(in srgb, var(--ink) 16%, transparent);
+  cursor: pointer;
+  transition:
+    width 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    opacity 0.2s ease;
+}
+
+.scdr-edge-trigger:hover {
+  width: 38px;
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.scdr-edge-trigger.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scdr-edge-trigger svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.scdr-edge-label {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+.scdr-edge-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning);
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.scdr-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  transition: display 0.32s allow-discrete, overlay 0.32s allow-discrete;
+}
+
+.scdr-dialog::backdrop {
+  background: transparent;
+}
+
+.scdr-dialog:not([open]),
+.scdr-dialog:not([open])::backdrop {
+  pointer-events: none;
+}
+
+.scdr-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scdr-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 平滑滑出式右侧代码抽屉面板 */
+.scdr-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: min(760px, 58vw);
+  max-width: 100vw;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  box-shadow: -20px 0 56px -16px color-mix(in srgb, var(--ink) 26%, transparent);
+  transform: translateX(102%);
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scdr-panel.is-wide {
+  width: min(980px, 76vw);
+}
+
+.scdr-panel.is-open {
+  transform: translateX(0);
+}
+
+@starting-style {
+  .scdr-dialog[open] .scdr-backdrop.is-open { opacity: 0; }
+  .scdr-dialog[open] .scdr-panel.is-open { transform: translateX(102%); }
+}
+
+.scdr-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.scdr-header-left {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.scdr-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 660;
+  color: var(--ink);
+}
+
+.scdr-file-select {
+  height: 32px;
+  width: min(100%, 40ch);
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-family: var(--font-mono, monospace);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scdr-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.scdr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 580;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.scdr-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.scdr-edge-trigger:focus-visible,
+.scdr-file-select:focus-visible,
+.scdr-btn:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+
+.scdr-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.scdr-body .irs-code-row,
+.scdr-body .cs-ci-row {
+  font-size: 13.5px !important;
+  line-height: 1.68 !important;
+}
+
+.scdr-body .irs-viewport,
+.scdr-body .cs-ci-viewport {
+  max-height: calc(100vh - 230px) !important;
+}
+
+@media (max-width: 960px) {
+  .scdr-panel,
+  .scdr-panel.is-wide {
+    width: min(680px, 92vw);
+  }
+
+  .scdr-width-toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .scdr-panel,
+  .scdr-panel.is-wide {
+    width: 100vw;
+  }
+
+  .scdr-header {
+    padding: 14px 16px;
+  }
+
+  .scdr-body {
+    padding: 14px 16px 24px;
+  }
+
+  .scdr-edge-trigger {
+    top: auto;
+    bottom: 108px;
+    transform: none;
+    padding: 9px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scdr-dialog,
+  .scdr-backdrop,
+  .scdr-panel,
+  .scdr-btn,
+  .scdr-edge-trigger {
+    transition: none !important;
+  }
+}

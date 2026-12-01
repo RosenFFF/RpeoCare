@@ -2,11 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AgentArtifact, AgentPatchFile, MaintenanceTask } from '@/contracts/agent';
 import type { GitItem, ReproductionPlan, ReproductionStep } from '@/contracts/workbench';
-import type { VerificationContext, VerificationRequirement } from '@/contracts/maintenance-verification';
+import type { VerificationContext, VerificationRequirement, VerificationFramework } from '@/contracts/maintenance-verification';
 import { validateReproductionPlan } from '../reproduction/plan';
-import { repositoryPath } from '../agent/repository';
+import { assertReadableSource, repositoryPath } from '../agent/repository';
 import { githubApi, repoPath } from '../github/api';
-import { pytestCommand, commandTokens } from '../../../reproduction/commands.mjs';
+import { pytestCommand, pythonUnittestCommand, nodeTestCommand, nodeTestPaths, verificationTestCommand, commandTokens } from '../../../reproduction/commands.mjs';
 
 export const verificationRequirementsSchema = z.array(z.object({
   text: z.string().trim().min(3).max(500), quote: z.string().trim().min(5).max(1200),
@@ -14,19 +14,46 @@ export const verificationRequirementsSchema = z.array(z.object({
   changedPaths: z.array(z.string().min(1).max(400)).min(1).max(4),
 }).strict()).min(1).max(8);
 
-/** Build the routine pytest plan from explicit model proposals; all execution still requires review. */
-export function maintenanceTestPlan(input: { requirements: unknown; regressionCommands?: string[]; setupCommands?: string[]; missingInformation?: string[]; scopeLimitations?: string[] }): ReproductionPlan {
+function verificationLanguage(commands: string[]) {
+  if (!commands.every(verificationTestCommand)) throw new Error('仅支持 pytest、unittest 或 Node.js/TypeScript 测试命令。');
+  const node = commands.map(nodeTestCommand);
+  if (node.some(Boolean) && !node.every(Boolean)) throw new Error('同一对照计划不能混用 Python 与 Node.js 测试。');
+  return node.every(Boolean) ? 'Node.js' : 'Python';
+}
+
+export function maintenanceTestPlan(input: { requirements: unknown; language?: 'Python' | 'Node.js'; regressionCommands?: string[]; setupCommands?: string[]; missingInformation?: string[]; scopeLimitations?: string[] }): ReproductionPlan {
   const requirements = verificationRequirementsSchema.parse(input.requirements);
   const commands = [...new Set([...requirements.map(requirement => requirement.command), ...(input.regressionCommands || [])])];
+  const language = verificationLanguage(commands);
+  if (input.language && input.language !== language) throw new Error('声明的语言与测试命令不匹配。');
   return validateReproductionPlan({ mode: 'test', confidence: 'medium', summary: `逐条需求对照：${requirements.map(requirement => requirement.text).join('；')}`.slice(0, 1800),
-    environment: { language: 'Python', dependencies: input.setupCommands?.length ? ['仅准备已列出的依赖命令；需人工核对来源。'] : [] },
+    environment: { language, dependencies: input.setupCommands?.length ? ['仅准备已列出的依赖命令；需人工核对来源。'] : [] },
     setup: (input.setupCommands || []).map(command => ({ type: 'run-command', command })),
     steps: commands.map(command => ({ type: 'run-test', command })), oracle: { type: 'all-steps-pass', value: '所有计划内验证命令退出码为 0' },
     expected: '目标需求测试和额外回归命令均通过。', evidence: ['stdout', 'stderr', 'test-result'],
     risks: ['测试与原文要求的语义对应仍需人工核对。'], missingInformation: input.missingInformation || [], ...(input.scopeLimitations ? { scopeLimitations: input.scopeLimitations } : {}), requiresHumanApproval: true });
 }
 export const verificationHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-export const testPath = (path: string) => /(^|\/)(?:tests?\/|test_[^/]+\.py$|[^/]+_test\.py$|conftest\.py$)/.test(path);
+export const testPath = (path: string) => /(^|\/)(?:tests?|testing|__tests__|specs?)\/|(^|\/)(?:test_[^/]+\.py|[^/]+_test\.py|conftest\.py|[^/]+\.(?:test|spec)\.[cm]?[jt]sx?)$/.test(path);
+
+function requirementTarget(command: string): { framework: VerificationFramework; paths: string[] } {
+  const parts = commandTokens(command);
+  if (pytestCommand(command)) {
+    const args = parts.slice(parts[0] === 'pytest' ? 1 : 3).filter(token => !/^(?:-[qvsx]+|--(?:quiet|verbose|disable-warnings|no-header|no-summary)|--(?:tb|color|capture|maxfail)=[\w-]+)$/.test(token));
+    if (args.length !== 1 || !/^[A-Za-z0-9_./-]+\.py::[A-Za-z_]\w*(?:::[A-Za-z_]\w*)?(?:\[[^\r\n]*\])?$/.test(args[0])) throw new Error('每条要求需使用一个明确的 pytest 文件.py::用例节点。');
+    return { framework: 'pytest', paths: [args[0].split('::')[0]] };
+  }
+  if (pythonUnittestCommand(command)) {
+    const args = parts.slice(3).filter(token => !/^(?:-[vqfb]+|--(?:verbose|quiet|failfast|buffer|locals))$/.test(token));
+    if (args.length !== 1 || !/^(?:[A-Za-z_]\w*\.){2,}test\w*$/.test(args[0])) throw new Error('每条要求需使用一个明确的 unittest 模块.类.方法。');
+    return { framework: 'unittest', paths: [args[0].split('.').slice(0, -2).join('/') + '.py'] };
+  }
+  if (!nodeTestCommand(command) || parts[0] === 'npm') throw new Error('目标要求需使用明确的测试文件；npm 脚本可用于回归。');
+  const paths = nodeTestPaths(parts);
+  if (!paths.length || paths.some(path => !/(?:\.(?:test|spec)\.|(?:^|\/)(?:tests?|__tests__)\/.+\.)(?:[cm]?[jt]s|[jt]sx)$/.test(path))) throw new Error('每条要求必须指定明确的 JS/TS 测试文件，而非目录或完整套件。');
+  return { framework: parts[0] === 'node' ? 'node-test' : parts[1] === 'tsx' ? 'tsx-test' : 'vitest', paths };
+}
+
 const dependencyPath = /(^|\/)(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|pyproject\.toml|requirements[^/]*\.txt|uv\.lock|poetry\.lock|go\.mod|go\.sum)$/;
 
 function sources(item: GitItem) {
@@ -37,7 +64,15 @@ function sources(item: GitItem) {
   ];
 }
 export function verificationSourceFingerprint(item: GitItem) {
-  return verificationHash({ number: item.number, updatedAt: item.updatedAt, head: item.headSha, base: item.baseSha, sources: sources(item) });
+  return verificationHash({ number: item.number, title: item.title, body: item.body, head: item.headSha, base: item.baseSha,
+    linkedIssues: (item.linkedIssues || []).map(({ number, body }) => ({ number, body })) });
+}
+
+export function verificationSourceMatches(item: GitItem, context: VerificationContext, pinned?: GitItem) {
+  const current = sources(item), fingerprint = verificationSourceFingerprint(item);
+  const matchesLegacy = pinned && verificationHash({ number: pinned.number, updatedAt: pinned.updatedAt, head: pinned.headSha, base: pinned.baseSha, sources: sources(pinned) }) === context.sourceFingerprint && verificationSourceFingerprint(pinned) === fingerprint;
+  return (fingerprint === context.sourceFingerprint || Boolean(matchesLegacy)) && context.requirements.every(requirement =>
+    current.some(source => source.label === requirement.source && source.text?.includes(requirement.quote)));
 }
 
 export function prepareMaintenanceVerification(input: { task: MaintenanceTask; patch: AgentArtifact; item: GitItem; plan: unknown; requirements: unknown; policyRevision: number }) {
@@ -45,16 +80,16 @@ export function prepareMaintenanceVerification(input: { task: MaintenanceTask; p
   const plan = validateReproductionPlan(input.plan);
   if (!task.commitSha || !patch.files?.length || patch.superseded) throw new Error('请先准备当前版本的补丁。');
   if (plan.mode !== 'test' || plan.oracle.type !== 'all-steps-pass' || [...plan.setup, ...plan.steps].some(step => step.type === 'create-file' || step.background)) throw new Error('对照验证需要无后台进程、无额外写文件的测试计划。');
-  if (plan.steps.some(step => step.type !== 'run-test' || !step.command || !pytestCommand(step.command))) throw new Error('需求对照目前仅支持独立 pytest 测试命令，请把每项目标与正常用例分别列为 run-test。');
-  if (plan.steps.some(step => commandTokens(step.command!).some(token => /^(?:--(?:override-ini|ignore|deselect|confcutdir|noconftest)|-o)(?:=|$)/.test(token)))) throw new Error('对照命令不允许覆盖测试配置或忽略用例。');
+  if (plan.steps.some(step => step.type !== 'run-test' || !step.command)) throw new Error('对照计划需要独立的 run-test 步骤。');
+  const language = verificationLanguage(plan.steps.map(step => step.command!));
+  plan.environment.language = language;
+  if (plan.steps.some(step => commandTokens(step.command!).some(token => /^(?:--(?:collect-only|override-ini|ignore(?:-glob)?|deselect|confcutdir|noconftest|passWithNoTests|exclude|config|only|test-only)(?:=|$)|-[oc])/.test(token)))) throw new Error('对照命令不允许覆盖测试配置或忽略用例。');
   if (patch.files.some(file => dependencyPath.test(file.path))) throw new Error('对照暂不支持修改依赖清单，请下载补丁后另行验证依赖变化。');
-  if (patch.files.some(file => /(^|\/)(?:pytest\.ini|setup\.cfg|tox\.ini)$|(^|\/)(?:\.repocare-python|\.git|\.pytest_cache)(?:\/|$)/.test(file.path))) throw new Error('对照不允许修改执行配置、依赖目录或版本控制目录。');
+  if (patch.files.some(file => /(^|\/)(?:pytest\.ini|setup\.cfg|tox\.ini|(?:vitest|jest)\.config\.[^/]+|tsconfig(?:\.[^/]+)?\.json)$|(^|\/)(?:\.repocare-python|node_modules|\.git|\.pytest_cache)(?:\/|$)/.test(file.path))) throw new Error('对照不允许修改执行配置、依赖目录或版本控制目录。');
   const rawRequirements = verificationRequirementsSchema.parse(input.requirements);
-  const explicitTests = new Set(rawRequirements.flatMap(requirement => {
-    const selectors = commandTokens(requirement.command).filter(token => /^[A-Za-z0-9_./-]+\.py::[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)?(?:\[[^\r\n]*\])?$/.test(token));
-    if (selectors.length !== 1) throw new Error('每条要求需使用一个明确的 pytest 文件.py::用例节点，额外回归命令可运行完整测试集。');
-    return selectors.map(selector => repositoryPath(`${plan.workingDirectory && plan.workingDirectory !== '.' ? `${plan.workingDirectory}/` : ''}${selector.split('::')[0].replace(/^\.\//, '')}`));
-  }));
+  const targets = rawRequirements.map(requirement => requirementTarget(requirement.command));
+  const prefix = plan.workingDirectory && plan.workingDirectory !== '.' ? plan.workingDirectory + '/' : '';
+  const explicitTests = new Set(targets.flatMap(target => target.paths.map(path => repositoryPath(prefix + repositoryPath(path.replace(/^\.\//, ''))))));
   const isShared = (file: AgentPatchFile) => testPath(file.path) || explicitTests.has(file.path);
   const shared = patch.files.filter(isShared);
   const production = patch.files.filter(file => !isShared(file));
@@ -69,12 +104,14 @@ export function prepareMaintenanceVerification(input: { task: MaintenanceTask; p
   });
   if (new Set(requirements.map(requirement => requirement.quote)).size !== requirements.length) throw new Error('请合并重复的需求原文。');
   const writes = (files: AgentPatchFile[]): ReproductionStep[] => files.map(file => ({ type: 'create-file', path: file.path, content: file.after }));
-  const baseline = validateReproductionPlan({ ...plan, setup: [...plan.setup, ...writes(shared)] });
-  const patched = validateReproductionPlan({ ...plan, setup: [...plan.setup, ...writes(shared), ...writes(production)] });
+  const baseline = validateReproductionPlan({ ...plan, setup: [...writes(shared), ...plan.setup] });
+  const patched = validateReproductionPlan({ ...plan, setup: [...writes(shared), ...writes(production), ...plan.setup] });
   const baseSha = task.kind === 'pr' ? item.baseSha : task.commitSha;
   if (!baseSha || !/^[a-f0-9]{40}$/i.test(baseSha)) throw new Error('无法固定对照的原始版本。');
   const regressionCommands = plan.steps.map(step => step.command!).filter(command => !requirements.some(requirement => requirement.command === command));
-  const inputs = { baseSha, headSha: task.kind === 'pr' ? item.headSha : undefined, patchId: patch.id, productionHash: verificationHash(production), sharedTestsHash: verificationHash(shared), planHash: verificationHash(baseline), patchedPlanHash: verificationHash(patched), policyRevision: input.policyRevision, sourceUpdatedAt: task.sourceUpdatedAt!, sourceFingerprint: verificationSourceFingerprint(item), requirements, sharedTestPaths: shared.map(file => file.path), regressionCommands };
+  const ecosystem = language === 'Python' ? 'python' as const : 'node' as const;
+  const framework = targets.every(target => target.framework === targets[0].framework) ? targets[0].framework : undefined;
+  const inputs = { ecosystem, framework, baseSha, headSha: task.kind === 'pr' ? item.headSha : undefined, patchId: patch.id, productionHash: verificationHash(production), sharedTestsHash: verificationHash(shared), planHash: verificationHash(baseline), patchedPlanHash: verificationHash(patched), policyRevision: input.policyRevision, sourceUpdatedAt: task.sourceUpdatedAt!, sourceFingerprint: verificationSourceFingerprint(item), requirements, sharedTestPaths: shared.map(file => file.path), regressionCommands };
   const verification: VerificationContext = { ...inputs, pairId: randomUUID(), fingerprint: verificationHash(inputs) };
   return { baseline, patched, verification };
 }
@@ -87,11 +124,18 @@ export async function pullVerificationFiles(owner: string, repoUrl: string, item
     repositoryPath(file.path);
     if (!['modified', 'added'].includes(file.status)) throw new Error('PR 对照暂不支持删除、重命名或二进制文件。');
     const read = async (sha: string) => {
-      if (pinnedRead) return (await pinnedRead(file.path, sha)).content;
+      if (pinnedRead) {
+        const { content } = await pinnedRead(file.path, sha);
+        if (Buffer.byteLength(content) > 120000) throw new Error('PR 对照文件超过 120KB。');
+        assertReadableSource(content);
+        return content;
+      }
       const raw = await githubApi(owner, `${repoPath(repoUrl)}/contents/${file.path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`, { signal });
-      if (raw.type !== 'file' || raw.encoding !== 'base64' || raw.size > 20000) throw new Error('PR 对照文件必须是至多 20KB 的普通文本。');
-      const content = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(raw.content, 'base64'));
-      if (content.includes('\0') || /(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(content)) throw new Error('文件含二进制或疑似凭据，未准备对照。');
+      if (raw.type !== 'file' || raw.encoding !== 'base64' || raw.size > 120000) throw new Error('PR 对照文件必须是至多 120KB 的普通文本。');
+      const bytes = Buffer.from(raw.content, 'base64');
+      if (bytes.length !== raw.size || bytes.length > 120000) throw new Error('PR 文件大小与元数据不符。');
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      assertReadableSource(content);
       return content;
     };
     files.push({ path: file.path, before: file.status === 'added' ? '' : await read(item.baseSha), after: await read(item.headSha), created: file.status === 'added' });

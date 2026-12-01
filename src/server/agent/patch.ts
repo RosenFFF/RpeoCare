@@ -48,22 +48,24 @@ export async function preparePatchFiles(edits: PatchEdit[], reader: PatchReader,
       } else if (tree.truncated || tree.occupied?.includes(path) || tree.blockedParents?.some(parent => path.startsWith(parent + '/'))) {
         throw new Error('新增路径未确认可用，或穿过符号链接/子模块。');
       }
-      if (changes[0].after.length > 20000) throw new Error('替换文件超过 20,000 字符。');
+      if (changes[0].after.length > 120000) throw new Error('替换文件超过 120,000 字符。');
       files.push({ path, before: '', after: changes[0].after, created: !existing });
       continue;
     }
     if (!wasRead(path)) throw new Error('请先 read_file 读取目标文件。');
     const source = await reader.file(path);
-    if (source.content.length > 20000) throw new Error('文件超过补丁边界。');
+    if (source.content.length > 120000) throw new Error('文件超过补丁边界。');
+    const eol = source.content.includes('\r\n') ? '\r\n' : '\n';
     const ranges = changes.map(edit => {
-      const start = source.content.indexOf(edit.before);
-      if (start < 0 || source.content.indexOf(edit.before, start + 1) >= 0) throw new Error(`替换原文必须在原始文件中唯一匹配：${path}。请重读准确片段，不使用占位文本。`);
-      return { ...edit, start, end: start + edit.before.length };
+      const before = source.content.includes(edit.before) ? edit.before : edit.before.replace(/\r?\n/g, eol);
+      const start = source.content.indexOf(before);
+      if (start < 0 || source.content.indexOf(before, start + 1) >= 0) throw new Error(`替换原文必须在原始文件中唯一匹配：${path}。请重读准确片段，不使用占位文本。`);
+      return { start, end: start + before.length, after: edit.after.replace(/\r?\n/g, eol) };
     }).sort((a, b) => a.start - b.start);
     if (ranges.some((range, index) => index > 0 && range.start < ranges[index - 1].end)) throw new Error('同一文件的修改片段不能重叠。');
     let after = source.content;
     for (const range of ranges.toReversed()) after = after.slice(0, range.start) + range.after + after.slice(range.end);
-    if (after === source.content || after.length > 20000) throw new Error('补丁无变化或替换文件过长。');
+    if (after === source.content || after.length > 120000) throw new Error('补丁无变化或替换文件过长。');
     files.push({ path, before: source.content, after });
   }
   return files.sort((a, b) => a.path.localeCompare(b.path));

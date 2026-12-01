@@ -8,7 +8,7 @@ import { createDraft, getDraft, saveProject, getProject, updateDraft, withOperat
 import type { IssueTriage } from '../../src/contracts/workbench';
 import { claimTask, pulseWorker } from '../../src/server/audit/queue';
 import { accountSession, authDb, saveGithubAccount, githubAccount } from '../../src/server/github/connection';
-import { passwordHash, verifyPassword, emailDb, redeem } from '../../src/server/auth/email';
+import { passwordHash, verifyPassword, emailDb, login, redeem } from '../../src/server/auth/email';
 import { hash } from '../../src/server/github/connection';
 import { session } from '../../src/server/audit/http';
 import { NextRequest } from 'next/server';
@@ -83,4 +83,26 @@ test('triage keeps AI history separate from maintainer confirmation', () => {
   const events = listIssueTriageEvents('triage-owner', base.repoUrl, base.number);
   assert.equal(events.length, 2);
   assert.equal(events[0].source, 'maintainer');
+});
+
+test('邮箱正确密码不占用失败配额，错误密码和未知账号均计数', async () => {
+  const database = emailDb(), email = 'rate@example.com', owner = 'rate-owner', password = 'valid-long-password';
+  database.prepare('INSERT INTO email_accounts VALUES (?, ?, ?, ?, 1)').run(email, owner, '维护者', await passwordHash(password));
+  const count = (value: string) => database.prepare('SELECT COUNT(*) AS n FROM auth_attempts WHERE key=?').get(hash('login:' + value))?.n;
+  await assert.rejects(login(email, 'wrong'), /不正确/);
+  assert.equal(accountSession(await login(email, password)), owner);
+  assert.equal(count(email), 1);
+  await assert.rejects(login('missing@example.com', 'wrong'), /不正确/);
+  assert.equal(count('missing@example.com'), 1);
+  database.prepare('UPDATE email_accounts SET verified=0 WHERE owner=?').run(owner);
+  await assert.rejects(login(email, password), /不正确/);
+  assert.equal(count(email), 1);
+});
+
+test('GitHub 优先使用已有身份，不替换工作区绑定的另一身份', () => {
+  const preferred = 'other-bound-owner';
+  assert.equal(accountSession(saveGithubAccount('bound', 'one', 'token', false, preferred)), preferred);
+  const second = accountSession(saveGithubAccount('second', 'two', 'token', false, preferred));
+  assert.ok(second); assert.notEqual(second, preferred);
+  assert.equal(accountSession(saveGithubAccount('second', 'two', 'token', false, 'fresh-owner')), second);
 });

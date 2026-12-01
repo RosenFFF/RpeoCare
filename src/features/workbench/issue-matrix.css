@@ -1,14 +1,14 @@
 /* Issue attention matrix. Shares the theme accent, stage ramp and categorical palette with the PR runway. */
 .issue-work-map{--module:var(--accent);--module-tint:var(--accent-tint);--module-border:var(--accent-border)}
-.issue-matrix{--q-act:var(--stage-strong);--q-clarify:var(--stage-soft);--q-schedule:var(--stage-faint);--q-watch:var(--stage-none);display:grid;gap:12px;min-width:0;padding:4px 0 6px}
+.issue-matrix{--q-act:var(--stage-strong);--q-clarify:var(--stage-soft);--q-schedule:var(--stage-faint);--q-watch:var(--stage-none);display:grid;gap:12px;min-width:0;padding:4px 0 6px;font-variant-numeric:tabular-nums}
 .quadrant-act{--q:var(--q-act)}.quadrant-clarify{--q:var(--q-clarify)}.quadrant-schedule{--q:var(--q-schedule)}.quadrant-watch{--q:var(--q-watch)}
 
 .issue-matrix-summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
-.issue-matrix-summary-steps{display:flex;flex:1 1 520px;min-width:0;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface-subtle)}
-.issue-matrix-summary-steps>button{position:relative;display:flex;align-items:baseline;gap:7px;flex:1 1 0;min-width:0;padding:8px 12px 9px;border:0;border-radius:9px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;text-align:left;overflow:hidden}
+.issue-matrix-summary-steps{display:flex;flex-wrap:wrap;flex:1 1 520px;min-width:0;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface-subtle)}
+.issue-matrix-summary-steps>button{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;gap:4px 7px;flex:1 1 120px;min-width:0;padding:8px 12px 9px;border:0;border-radius:9px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;text-align:left;overflow:hidden}
 .issue-matrix-summary-steps>button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--q)}
 .issue-matrix-summary-steps>button b{font-size:19px;font-weight:650;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
-.issue-matrix-summary-steps>button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.issue-matrix-summary-steps>button span{overflow-wrap:anywhere}
 .issue-matrix-summary-steps>button:hover{background:color-mix(in srgb,var(--q) 8%,var(--surface))}
 .issue-matrix-summary-steps>button[aria-pressed=true]{background:color-mix(in srgb,var(--q) 14%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--q) 45%,transparent);color:var(--ink)}
 .issue-matrix-tray-count{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface-subtle);color:var(--muted);font-size:12px}
@@ -43,7 +43,7 @@
 .issue-matrix-zone-label{fill:var(--ink);font-size:12px;font-weight:650}
 .issue-matrix-zone-label.quadrant-watch,.issue-matrix-zone-label.quadrant-schedule{fill:var(--muted)}
 .issue-matrix-zone-label tspan{fill:var(--muted);font-weight:500}
-.issue-matrix-split-label{fill:var(--subtle);font-size:10.5px}
+.issue-matrix-split-label{fill:var(--subtle);font-size:11px}
 
 .issue-bubble{--c:var(--issue-category-color,var(--muted));position:absolute;transform:translate(-50%,-50%);padding:0;border:2px solid var(--c);border-radius:50%;background:color-mix(in srgb,var(--c) 70%,var(--surface));color:var(--ink);font:inherit;box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 15%,transparent);transition:transform .15s,box-shadow .15s,opacity .2s;z-index:1}
 .issue-bubble.is-provisional{border-style:dashed;background:color-mix(in srgb,var(--c) 40%,var(--surface))}
@@ -69,7 +69,7 @@
   .issue-matrix-body{grid-template-columns:minmax(0,1fr)}
   .issue-matrix-tray{max-height:260px}
 }
-@media(max-width:600px){.issue-matrix-summary-steps{flex-basis:100%;flex-wrap:wrap}.issue-matrix-summary-steps>button{flex:1 1 calc(50% - 4px);min-height:44px}.issue-matrix-tray-list button{min-height:44px}.issue-bubble-label{display:none}}
+@media(max-width:600px){.issue-matrix-summary-steps{flex-basis:100%}.issue-matrix-summary-steps>button{flex:1 1 calc(50% - 4px);min-height:44px}.issue-matrix-tray-list button{min-height:44px}.issue-bubble-label{display:none}}
 @media(prefers-reduced-motion:reduce){.issue-bubble,.issue-matrix-zone{transition:none}.issue-bubble:hover,.issue-bubble:focus-visible{transform:translate(-50%,-50%)}}
 .issue-view-switch{display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--surface-subtle)}
 .issue-view-switch>button{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border:0;border-radius:7px;background:none;color:var(--muted);font:inherit;font-size:12px}

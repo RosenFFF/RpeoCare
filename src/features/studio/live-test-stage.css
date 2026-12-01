@@ -1,0 +1,243 @@
+.lts-root {
+  --lts-toolbar-height: 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: max(11px, 0.8125rem);
+  line-height: 1.5;
+}
+
+.lts-panel,
+.lts-code-section {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.lts-toolbar,
+.lts-root .sbtd-bottom-row,
+.lts-root .cs-ci-header {
+  box-sizing: border-box;
+  min-height: var(--lts-toolbar-height);
+}
+
+.lts-toolbar,
+.lts-root .cs-ci-header {
+  padding: 4px 12px;
+}
+
+.lts-toolbar,
+.lts-actions,
+.lts-inline,
+.lts-root .sbtd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.lts-toolbar {
+  justify-content: space-between;
+}
+
+.lts-inline > svg,
+.lts-btn > svg {
+  flex-shrink: 0;
+}
+
+.lts-btn,
+.lts-target {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(11px, 0.75rem);
+  cursor: pointer;
+}
+
+.lts-btn:hover:enabled,
+.lts-target:hover,
+.lts-target[aria-pressed='true'] {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.lts-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.lts-btn-primary:hover:enabled {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+
+.lts-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lts-btn:focus-visible,
+.lts-target:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lts-report-note,
+.lts-case,
+.lts-assertions {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.lts-report-note,
+.lts-meta,
+.lts-case-fields dt {
+  color: var(--muted);
+  font-size: max(11px, 0.75rem);
+}
+
+.lts-path,
+.lts-duration,
+.lts-target,
+.lts-case-fields code {
+  font-family: var(--font-mono, monospace);
+}
+
+.lts-path {
+  overflow-wrap: anywhere;
+}
+
+.lts-duration,
+.lts-count,
+.lts-target-line {
+  font-variant-numeric: tabular-nums;
+}
+
+.lts-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.lts-case {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px 16px;
+  align-items: start;
+}
+
+.lts-case strong {
+  display: block;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.lts-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.lts-status.is-pass { color: var(--success); }
+.lts-status.is-fail { color: var(--error); }
+
+.lts-case-fields {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.lts-case-fields > div {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr);
+}
+
+.lts-case-fields > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.lts-case-fields dt,
+.lts-case-fields dd {
+  margin: 0;
+  padding: 4px 8px;
+}
+
+.lts-case-fields dt {
+  border-right: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+
+.lts-case-fields dd {
+  min-width: 0;
+  font-size: max(11px, 0.75rem);
+  overflow-wrap: anywhere;
+}
+
+.lts-targets {
+  justify-content: flex-start;
+}
+
+.lts-target {
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.lts-target-line {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.lts-assertions {
+  padding-inline-start: 32px;
+  overflow-wrap: anywhere;
+}
+
+.lts-code-section > .lts-toolbar {
+  border-bottom: 1px solid var(--line);
+}
+
+.lts-code-section .lts-inspector {
+  height: auto;
+  border: 0;
+  border-radius: 8px;
+}
+
+.lts-code-section > .lts-toolbar + .lts-inspector {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.lts-report {
+  container-type: inline-size;
+}
+
+@container (max-width: 540px) {
+  .lts-case { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lts-spin { animation: lts-spin 1s linear infinite; }
+}
+
+@keyframes lts-spin { to { transform: rotate(360deg); } }

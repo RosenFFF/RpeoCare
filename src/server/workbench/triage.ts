@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getItem } from '../github/api';
+import { getRemoteItem } from '../remote/gateway';
 import type { GitItem, IssueAction, IssueCategory, IssueConfidence, IssuePriority, IssueReadinessLevel, IssueTriage, IssueWorkflowStatus } from '../../contracts/workbench';
 import { assistant, assistantWithEvidence } from './assistant';
 import { getIssueTriage, saveIssueTriage } from './store';
@@ -94,7 +94,7 @@ export async function analyzeIssue(owner: string, repoUrl: string, item: GitItem
     const repaired = await assistant(owner, 'issue-triage-repair', `${instruction}${policyInstruction} 这是一次格式修复请求。请把 invalidOutput 修复为符合结构的 JSON，不要沿用额外字段。`, { projectPolicy: policy, issue: context.issue, comments: context.comments, invalidOutput: text.slice(0, 12000), validationError: firstError instanceof Error ? firstError.message : 'schema validation failed' }, [], signal);
     parsed = parseTriage(repaired, item);
   }
-  const latest=await getItem(owner,repoUrl,'issues',item.number,signal);
+  const latest = await getRemoteItem(owner, repoUrl, 'issues', item.number, signal);
   if(latest.updatedAt!==item.updatedAt)throw new Error('分析期间Issue已更新，结果未保存，请重新分诊。');
   if (activePolicy(owner, repoUrl)?.revision !== policy?.revision) throw new Error('分析期间项目规则已变化，请重新分诊。');
   parsed.category = projectCategory(policy, item) || parsed.category;

@@ -1,3 +1,6 @@
+export type VerificationEcosystem = 'python' | 'node';
+export type VerificationFramework = 'pytest' | 'unittest' | 'node-test' | 'tsx-test' | 'vitest';
+
 export interface VerificationRequirement {
   id: string;
   text: string;
@@ -9,6 +12,8 @@ export interface VerificationRequirement {
 }
 
 export interface VerificationContext {
+  ecosystem?: VerificationEcosystem;
+  framework?: VerificationFramework;
   acceptanceSource?: {
     kind: 'maintainer-supplied';
     declaration: 'withheld' | 'reviewed-candidate';

@@ -1,3 +1,4 @@
+import { cachedSchema } from '../audit/schema';
 import { randomUUID } from 'node:crypto';
 import type { AgentMessage } from '@mariozechner/pi-agent-core';
 import type { MaintenanceTask, RepositoryMemory } from '../../contracts/agent';
@@ -27,16 +28,14 @@ export interface ClaimedTask {
     connection: RuntimeConnection;
     worker: string;
 }
-function database() {
-    const db = workbenchDb();
+const database = cachedSchema(workbenchDb, db => {
     db.exec(`CREATE TABLE IF NOT EXISTS maintenance_tasks (id TEXT PRIMARY KEY, owner TEXT NOT NULL, repo TEXT NOT NULL, branch TEXT NOT NULL, status TEXT NOT NULL, state TEXT NOT NULL, internal TEXT NOT NULL, connection TEXT NOT NULL, worker TEXT, lease INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS maintenance_owner ON maintenance_tasks(owner,repo,branch);
     CREATE TABLE IF NOT EXISTS maintenance_workers(id TEXT PRIMARY KEY, pulse INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS maintenance_messages(id TEXT PRIMARY KEY, task TEXT NOT NULL, state TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS maintenance_memory(id TEXT PRIMARY KEY, owner TEXT NOT NULL, repo TEXT NOT NULL, state TEXT NOT NULL);`);
     db.exec('CREATE INDEX IF NOT EXISTS maintenance_queue ON maintenance_tasks(status,lease); CREATE INDEX IF NOT EXISTS maintenance_message_task ON maintenance_messages(task); CREATE INDEX IF NOT EXISTS maintenance_memory_repo ON maintenance_memory(owner,repo);');
-    return db;
-}
+});
 function row(id: string, owner?: string) { return database().prepare(`SELECT * FROM maintenance_tasks WHERE id=?${owner ? ' AND owner=?' : ''}`).get(...(owner ? [id, owner] : [id])) as unknown as Row | undefined; }
 export function getTask(owner: string, id: string): MaintenanceTask | null {
     const found = row(id, owner);

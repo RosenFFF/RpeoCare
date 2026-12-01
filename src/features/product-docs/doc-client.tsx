@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ArrowUp, Check, Copy, CornerDownLeft, FileText, Hash, Menu, PencilLine, Search, X } from 'lucide-react';
+import { ArrowUp, Check, Copy, CornerDownLeft, FileText, Hash, Menu, Search, X } from 'lucide-react';
 import { ThemePicker } from '@/shared/components/theme-picker';
 import { useAppearance } from '@/shared/lib/use-appearance';
 import type { DocHeading, DocSearchEntry } from './doc-source';
@@ -170,7 +170,7 @@ export function DocSearch({ suggestions }: { suggestions: { href: string; title:
 }
 
 /** Page outline with the section currently being read highlighted. */
-export function DocToc({ headings, editHref }: { headings: DocHeading[]; editHref: string }) {
+export function DocToc({ headings }: { headings: DocHeading[] }) {
   const [active, setActive] = useState(headings[0]?.id ?? '');
   useEffect(() => {
     const elements = headings.map(item => document.getElementById(item.id)).filter((element): element is HTMLElement => !!element);
@@ -196,7 +196,6 @@ export function DocToc({ headings, editHref }: { headings: DocHeading[]; editHre
       <a href={`#${item.id}`} aria-current={active === item.id ? 'location' : undefined}>{item.title}</a>
     </li>)}</ul>
     <div className="pd-toc-actions">
-      <a href={editHref} target="_blank" rel="noreferrer"><PencilLine size={14} aria-hidden="true" />在 GitHub 编辑此页</a>
       <button type="button" onClick={() => { window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); document.getElementById('doc-content')?.focus({ preventScroll: true }); }}><ArrowUp size={14} aria-hidden="true" />回到顶部</button>
     </div>
   </nav>;

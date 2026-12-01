@@ -9,7 +9,7 @@ import { maintenanceTestPlan, prepareMaintenanceVerification, testPath, verifica
 import type { GitItem } from '@/contracts/workbench';
 import { dependencyCommand } from '../../../reproduction/commands.mjs';
 
-const testName = z.string().regex(/^test_[A-Za-z0-9_]+$/);
+const testName = z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_ -]*$/);
 export const acceptanceInputSchema = z.object({
   artifactId: z.string().uuid(), fingerprint: z.string().regex(/^[a-f0-9]{64}$/), updatedAt: z.string(),
   content: z.string().min(10).max(20000), note: z.string().trim().min(8).max(500),
@@ -45,10 +45,14 @@ export function prepareAcceptance(owner: string, taskId: string, value: unknown)
     if (new Set(input.targets.map(target => target.requirementId)).size !== input.targets.length) throw new Error('每条要求只安排一个目标验收节点。');
     const names = [...input.targets.map(target => target.testName), ...input.normalTests];
     if (new Set(names).size !== names.length) throw new Error('目标与正常行为测试节点不能重复。');
-    if (names.some(name => !new RegExp(`^def ${name}\\s*\\(`, 'm').test(input.content))) throw new Error('请提供每个节点对应的顶层 pytest 测试函数。');
+    const node = context.ecosystem === 'node';
+    if (node) {
+      if (names.some(name => !new RegExp(`^\\s*(?:test|it)\\s*\\(\\s*(['"])${name}\\1\\s*,`, 'm').test(input.content))) throw new Error('请提供每个名称对应的 test(...) 或 it(...) 测试定义。');
+    } else if (names.some(name => !/^test_[A-Za-z0-9_]+$/.test(name) || !new RegExp(`^def ${name}\\s*\\(`, 'm').test(input.content))) throw new Error('请提供每个节点对应的顶层 pytest 测试函数。');
     const contentHash = createHash('sha256').update(input.content).digest('hex');
-    const path = `repocare_acceptance_${randomUUID().replaceAll('-', '')}.py`;
-    const command = (name: string) => `python3 -m pytest ${path}::${name} -q`;
+    const ts = node && (context.framework === 'tsx-test' || context.requirements.some(r => /\.[cm]?tsx?(?:\s|$)/.test(r.command)));
+    const path = `repocare_acceptance_${randomUUID().replaceAll('-', '')}.${node ? ts ? 'test.ts' : 'test.mjs' : 'py'}`;
+    const command = (name: string) => node ? `${ts ? 'npx tsx' : 'node'} --test --test-name-pattern "^${name}(?!.)" ${path}` : `python3 -m pytest ${path}::${name} -q`;
     const production = patch.files.filter(file => !testPath(file.path) && !context.sharedTestPaths.includes(file.path));
     if (!production.length || production.length > 3) throw new Error('验收对照支持至多三个生产文件及一个独立测试文件。');
     if (verificationHash(production) !== context.productionHash) throw new Error('生产补丁指纹已变化，请重新准备原对照。');
@@ -63,7 +67,7 @@ export function prepareAcceptance(owner: string, taskId: string, value: unknown)
     if (cached.visibility !== 'public') throw new Error('隔离验收仅支持公开仓库。');
     const item: GitItem = JSON.parse(cached.item || '{}');
     const commands = input.setupCommands ?? baseline.plan.setup.filter(step => step.type === 'run-command').map(step => step.command!);
-    if (commands.some(command => !/^python3? -m pip /.test(command) || !dependencyCommand(command))) throw new Error('人工验收准备仅支持已声明的受限 Python 依赖安装。');
+    if (commands.some(command => !(node ? /^npm (?:ci|install)$/.test(command) : /^python3? -m pip /.test(command)) || !dependencyCommand(command))) throw new Error('人工验收准备仅支持当前生态已声明的受限依赖安装。');
     const plan = maintenanceTestPlan({ requirements, regressionCommands: input.normalTests.map(command), setupCommands: commands, missingInformation: baseline.plan.missingInformation, scopeLimitations: [...(baseline.plan.scopeLimitations || []), '人工提供验收只覆盖本方案所列行为；独立性来自提交者声明。'] });
     plan.environment = structuredClone(baseline.plan.environment);
     if (baseline.plan.workingDirectory && baseline.plan.workingDirectory !== '.') throw new Error('人工验收暂限根目录执行的计划。');

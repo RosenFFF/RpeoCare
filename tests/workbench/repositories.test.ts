@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
-import { db, listRuns, createRun, updateRun } from '../../src/server/audit/store';
+import { db, listRuns, updateRun } from '../../src/server/audit/store';
+import { enqueueAudit } from '../../src/server/audit/enqueue';
 import { accountSession, saveGithubAccount } from '../../src/server/github/connection';
 import { githubApi } from '../../src/server/github/api';
 import { listRepositories, repositoryQuery } from '../../src/server/github/repositories';
@@ -99,11 +100,12 @@ test('failed connection preserves the current project and cross-origin selection
   assert.equal(getProject(owner)?.fullName, row.full_name);
 });
 test('selected project resumes active run and retains completed report on a later failure', () => {
-  const run = createRun(owner, 'https://github.com/maintainer/project');
+  const run = enqueueAudit(owner, 'https://github.com/maintainer/project');
+  assert.equal(run.branch, getProject(owner)?.branch);
   let url = new URL(entry(new NextRequest('http://localhost:3000/workspace', { headers })).headers.get('location')!);
   assert.equal(url.pathname, '/audit'); assert.equal(url.searchParams.get('run'), run.id);
   updateRun(run.id, value => { value.status = 'completed'; value.report = { runId: run.id, repository: { owner: 'maintainer', name: 'project', fullName: row.full_name, url: 'https://github.com/maintainer/project', sha: 'a'.repeat(40), branch: 'main', description: '', language: null }, generatedAt: new Date().toISOString(), checks: [], warnings: [], agentStatus: 'disabled', scope: 'rules' }; });
-  const failed = createRun(owner, 'https://github.com/maintainer/project'); updateRun(failed.id, value => { value.status = 'failed'; });
+  const failed = enqueueAudit(owner, 'https://github.com/maintainer/project'); updateRun(failed.id, value => { value.status = 'failed'; });
   url = new URL(entry(new NextRequest('http://localhost:3000/workspace', { headers })).headers.get('location')!);
   assert.equal(url.pathname, '/overview');
 });

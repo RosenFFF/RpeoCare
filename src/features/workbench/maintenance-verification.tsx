@@ -8,6 +8,18 @@ import { MaintenanceAcceptance } from './maintenance-acceptance';
 import { planPrerequisites, reportPrerequisites } from '@/shared/lib/execution-readiness';
 import './maintenance-verification.css';
 
+function AttemptCell({ job, attemptIndex, command }: { job?: ReproductionJob; attemptIndex: number; command: string }) {
+  const attempts = job?.attemptHistory.filter(attempt => attempt.index === attemptIndex) ?? [];
+  if (!attempts.length) return <td>第 {attemptIndex} 次 · 尚无执行记录</td>;
+  return <td>{attempts.map((attempt, recordIndex) => {
+    const step = attempt.steps?.find(step => step.command === command && step.phase === 'verify');
+    return <div key={recordIndex}>
+      <span>第 {attempt.index} 次 · {step?.code === undefined ? '未完成该命令' : <code>exit {step.code}</code>}{step?.failureKind ? ` · ${executionFailureLabels[step.failureKind]}` : ''}</span>
+      <pre tabIndex={0}>{step ? `${step.stdout || ''}\n${step.stderr || ''}`.trim() || '没有输出内容，退出码见上方。' : attempt.summary}</pre>
+    </div>;
+  })}</td>;
+}
+
 export function MaintenanceVerification({ artifact, task, jobs, stale, busy, action }: { artifact: AgentArtifact; task: MaintenanceTask; jobs: ReproductionJob[]; stale?: boolean; busy?: boolean; action?: (body: unknown) => Promise<boolean> }) {
   const context = artifact.verification;
   if (!context) return <p>历史方案未包含逐条需求和共享测试依据，请重新准备。</p>;
@@ -17,6 +29,11 @@ export function MaintenanceVerification({ artifact, task, jobs, stale, busy, act
   const decision = verificationDecision(context, jobs, outdated);
   const improved = assessment.requirements.filter(requirement => requirement.outcome === 'improved').length;
   const pair = jobs.filter(job => artifact.jobIds?.includes(job.id) && job.verification?.pairId === context.pairId);
+  const baseline = pair.find(job => job.verificationRole === 'baseline');
+  const patched = pair.find(job => job.verificationRole === 'patched');
+  const patchArtifact = task.artifacts.find(item => item.id === (artifact.patchId || context.patchId) && !item.superseded);
+  const hasRegression = coverage.results.some(result => result.regressed);
+  const promotedIds = patchArtifact?.promotedDraftIds || (patchArtifact?.draftId ? [patchArtifact.draftId] : []);
   const downloadMarkdown = () => {
     const scopeNotes = [...new Set([...(task.report?.scopeLimitations || []), ...reportPrerequisites(task).scope.map(entry => `${entry.text}（人工复核：${entry.reason}）`), ...pair.flatMap(job => [...(job.plan.scopeLimitations || []), ...planPrerequisites(job).scope.map(entry => `${entry.text}（人工复核：${entry.reason}）`)])])];
     const blockers = [...new Set([...reportPrerequisites(task).blockers, ...pair.flatMap(job => planPrerequisites(job).blockers)])];
@@ -27,6 +44,11 @@ export function MaintenanceVerification({ artifact, task, jobs, stale, busy, act
   };
   const targetIcon = assessment.state === 'improved' ? <CheckCircle2 size={16} aria-hidden="true" /> : <CircleHelp size={16} aria-hidden="true" />;
   const jobLabel = (job: ReproductionJob | undefined) => !job ? '暂无记录' : ({ 'awaiting-confirmation': '待审阅确认', queued: '排队中', running: '执行中', reproduced: '计划命令通过', 'not-reproduced': '存在未通过命令', blocked: '环境受阻', failed: '执行失败', cancelled: '已取消', unsafe: '计划被阻止', draft: '准备中' })[job.status];
+  const versions = [
+    { label: '原始版本', job: baseline, status: assessment.state === 'improved' ? '命中约定目标故障' : jobLabel(baseline), revision: context.baseSha.slice(0, 10) },
+    { label: '候选版本', job: patched, status: jobLabel(patched), revision: context.headSha ? context.headSha.slice(0, 10) : '应用当前候选补丁' },
+  ];
+  const attemptIndices = [...new Set(versions.flatMap(({ job }) => job?.attemptHistory.map(attempt => attempt.index) ?? []))].sort((a, b) => a - b);
   return <section className="mv-panel" aria-label="需求与改动验证">
     <header className="mv-heading"><div><GitCompareArrows size={18} aria-hidden="true" /><h4>{context.acceptanceSource ? '人工验收对照' : '需求对照'}</h4><small>第 {artifact.revision || 1} 版</small></div><span className={`mv-state mv-${assessment.state}`}>{targetIcon}{requirementOutcomeLabels[assessment.state]}</span></header>
     <div className={`mv-decision is-${decision.tone}`} role="status"><strong>{decision.title}</strong><p>{decision.detail}</p></div>
@@ -38,16 +60,34 @@ export function MaintenanceVerification({ artifact, task, jobs, stale, busy, act
       <div className="mv-coverage-item"><span>测试来源</span><strong>{coverage.testSource}</strong><p>{context.sharedTestPaths.length ? `${context.sharedTestPaths.length} 个测试文件在两组中保持相同。` : '当前计划没有新增共享测试改动。'}测试语义仍需人工核对。</p></div>
       <div className="mv-coverage-item is-unknown"><span>验收来源</span><strong>{coverage.independent}</strong><p>{coverage.independentDetail}</p></div>
     </div></details>
-    <div className="mv-version-pair" aria-label="双版本执行状态"><div><span>01 · 原始版本</span><strong>{outdated ? '历史记录' : assessment.state === 'improved' ? '命中约定目标故障' : jobLabel(pair.find(job => job.verificationRole === 'baseline'))}</strong><code>{context.baseSha.slice(0, 10)}</code></div><GitCompareArrows size={20} aria-hidden="true" /><div><span>02 · 候选版本</span><strong>{outdated ? '历史记录' : jobLabel(pair.find(job => job.verificationRole === 'patched'))}</strong><code>{context.headSha ? context.headSha.slice(0, 10) : '应用当前候选补丁'}</code></div></div>
+    <div className="mv-version-pair" role="group" aria-label="双版本执行状态">
+      {versions.map(({ label, job, status, revision }, index) => <div className="mv-version" key={label}>
+        <span className="mv-version-label">0{index + 1} · {label}</span>
+        <strong>{outdated ? '历史记录' : status}</strong>
+        <code>{revision}</code>
+        {job && <span className="mv-version-count">已记录 <b>{job.attemptHistory.length}{job.totalAttempts !== undefined && `/${job.totalAttempts}`}</b> 次尝试</span>}
+      </div>)}
+    </div>
     <div className="mv-requirements">{assessment.requirements.map(({ requirement, outcome, reason }, index) => <article className={`mv-requirement mv-${outcome}`} key={requirement.id}>
       <div className="mv-requirement-title"><span className="mv-number">{String(index + 1).padStart(2, '0')}</span><h5>{requirement.text}</h5><span className="mv-state">{outcome === 'improved' ? <CheckCircle2 size={14} aria-hidden="true" /> : outcome === 'blocked' || outcome === 'still-failing' ? <ShieldAlert size={14} aria-hidden="true" /> : <CircleHelp size={14} aria-hidden="true" />}{requirementOutcomeLabels[outcome]}</span></div>
       <p>{reason}</p><details className="mv-requirement-detail"><summary>查看原文、改动与测试</summary><div className="mv-evidence-grid"><div><span>原始要求 · {requirement.source}</span><blockquote>{requirement.quote}</blockquote></div><div><span>对应生产改动</span>{requirement.changedPaths.map(path => <code key={path}>{path}</code>)}</div><div><span>同一目标测试</span><code>{requirement.command}</code><small>原版预期断言：{requirement.failureSignal}</small></div></div>
-      <details><summary>查看逐次执行依据</summary><div className="mv-attempt-grid">{pair.map(job => <div className="mv-attempts" key={job.id}><strong>{job.verificationRole === 'baseline' ? '原始版本' : '候选版本'}</strong>{!job.attemptHistory.length && <p>尚无执行记录</p>}{job.attemptHistory.map(attempt => { const step = attempt.steps?.find(step => step.command === requirement.command && step.phase === 'verify'); return <div key={attempt.index}><span>第 {attempt.index} 次 · {step?.code === undefined ? '未完成该命令' : `exit ${step.code}`}{step?.failureKind ? ` · ${executionFailureLabels[step.failureKind]}` : ''}</span><pre tabIndex={0}>{step ? `${step.stdout || ''}\n${step.stderr || ''}`.trim() || '没有输出内容，退出码见上方。' : attempt.summary}</pre></div>; })}</div>)}</div></details></details>
+      <details><summary>查看逐次执行依据</summary>
+        <table className="mv-attempt-table" aria-label={`逐次执行依据 · ${requirement.text}`}>
+          <thead><tr>{versions.map(version => <th scope="col" key={version.label}>{version.label}</th>)}</tr></thead>
+          <tbody>
+            {attemptIndices.length === 0 && <tr><td colSpan={2}>尚无执行记录</td></tr>}
+            {attemptIndices.map(attemptIndex => <tr key={attemptIndex}>
+              {versions.map(({ label, job }) =>
+                <AttemptCell key={label} job={job} attemptIndex={attemptIndex} command={requirement.command} />)}
+            </tr>)}
+          </tbody>
+        </table>
+      </details></details>
     </article>)}</div>
-    {coverage.total > 0 && <details className="mv-regressions"><summary>额外回归命令与结果 · {coverage.total} 条</summary>{coverage.results.map(result => <div key={result.command}><code>{result.command}</code><span>{({ passed: '两版全部通过', failed: '存在失败', pending: '待执行', blocked: '环境受阻', unknown: '依据不足', 'not-planned': '未安排', stale: '记录已过期' })[result.state]}</span></div>)}</details>}
+    {coverage.total > 0 && <details className="mv-regressions"><summary>额外回归命令与结果 · {coverage.total} 条</summary>{coverage.results.map(result => <div key={result.command}><code>{result.command}</code><span className={`mv-state is-${result.state}`}>{({ passed: '两版全部通过', failed: '存在失败', pending: '待执行', blocked: '环境受阻', unknown: '依据不足', 'not-planned': '未安排', stale: '记录已过期' })[result.state]}</span></div>)}</details>}
     {context.acceptanceSource && <details className="mv-regressions"><summary>来源声明与测试指纹</summary><p>{context.acceptanceSource.note}</p><p>记录时间：{new Date(context.acceptanceSource.recordedAt).toLocaleString('zh-CN')}</p><code>{context.acceptanceSource.contentHash}</code><p>该测试与原方案分开保存；提供者声明不等于系统证明独立性。</p></details>}
     <div className="mv-boundary"><ShieldAlert size={15} aria-hidden="true" /><p>结论仅限所列要求和测试。额外回归通过不代表完整测试集通过，测试独立性仍需核对来源条件。</p></div>
     {artifact.kind === 'verification' && !artifact.superseded && action && <MaintenanceAcceptance key={artifact.id} artifact={artifact} task={task} disabled={!!busy || !!outdated || ['queued', 'running', 'cancelled'].includes(task.status)} action={action} />}
-    <footer className="mv-footer"><details className="mv-scope"><summary>版本指纹与范围限制</summary><dl><dt>生产改动</dt><dd><code>{context.productionHash}</code></dd><dt>共享测试</dt><dd><code>{context.sharedTestsHash}</code></dd><dt>两组计划</dt><dd><code>{context.planHash}</code><code>{context.patchedPlanHash}</code></dd><dt>项目规则</dt><dd>r{context.policyRevision}</dd></dl><ul>{assessment.limitations.map(text => <li key={text}>{text}</li>)}</ul></details><div><button type="button" className="button button-secondary" onClick={downloadMarkdown}><Download size={14} aria-hidden="true" />导出说明</button><a className="button button-secondary" href={`/api/workbench/agent?id=${task.id}&export=${artifact.id}`}><Download size={14} aria-hidden="true" />JSON 与证据</a></div></footer>
+    <footer className="mv-footer"><details className="mv-scope"><summary>版本指纹与范围限制</summary><dl><dt>生产改动</dt><dd><code>{context.productionHash}</code></dd><dt>共享测试</dt><dd><code>{context.sharedTestsHash}</code></dd><dt>两组计划</dt><dd><code>{context.planHash}</code><code>{context.patchedPlanHash}</code></dd><dt>项目规则</dt><dd>r{context.policyRevision}</dd></dl><ul>{assessment.limitations.map(text => <li key={text}>{text}</li>)}</ul></details><div>{patchArtifact && !outdated && action && (promotedIds.length > 0 ? <a className="button button-primary" href={`/improvements?draft=${encodeURIComponent(promotedIds[0])}`}>前往草稿中心创建 PR（{promotedIds.length} 个文件）</a> : <button type="button" className="button button-primary" disabled={!!busy || hasRegression || ['queued', 'running', 'cancelled'].includes(task.status)} title={hasRegression ? '候选补丁引入回归，已阻断转入交付草稿' : '将候选补丁与对照证据摘要转入草稿中心审阅并创建受控 Draft PR'} onClick={() => void action({ action: 'promote-patch', id: task.id, patchId: patchArtifact.id, includeSharedTests: true })}>{hasRegression ? '存在回归 · 已阻断交付' : '转入草稿中心准备交付'}</button>)}{patchArtifact && <a className="button button-secondary" href={`/api/workbench/agent?id=${task.id}&bundle=${patchArtifact.id}`}><Download size={14} aria-hidden="true" />PR 证据包</a>}<button type="button" className="button button-secondary" onClick={downloadMarkdown}><Download size={14} aria-hidden="true" />导出说明</button><a className="button button-secondary" href={`/api/workbench/agent?id=${task.id}&export=${artifact.id}`}><Download size={14} aria-hidden="true" />JSON 与证据</a></div></footer>
   </section>;
 }

@@ -100,7 +100,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const plans = workspace.locator('.ma-execution-grid > .ma-execution');
     await expect(plans).toHaveCount(2);
 
-    const boxes = workspace.locator('.ma-confirm input[type=checkbox], .ma-requirement-confirm input[type=checkbox]');
+    const boxes = plans.locator('.ma-confirm input[type=checkbox], .ma-requirement-confirm input[type=checkbox]');
     await expect(boxes).toHaveCount(8);
     for (const box of await boxes.all()) {
       await expect(box).toBeVisible();

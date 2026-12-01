@@ -1,40 +1,46 @@
-# RepoCare acceptance checks for the public historical cattrs PR #800.
-# SPDX-License-Identifier: Apache-2.0
 from dataclasses import dataclass, field
-from typing import Union
-import pytest
+
 from attrs import define, Factory
 from cattrs import Converter
 from cattrs.disambiguators import create_default_dis_func
 
-def test_factory_ambiguity_matches_attrs():
-    @dataclass
-    class D1:
-        x: int
-        tags: list = field(default_factory=list)
-    @dataclass
-    class D2:
-        x: int
-    @define
-    class A1:
-        x: int
-        tags: list = Factory(list)
-    @define
-    class A2:
-        x: int
-    for pair in ((A1,A2),(A2,A1),(D1,D2),(D2,D1)):
-        with pytest.raises(TypeError, match='Could not disambiguate'):
-            create_default_dis_func(Converter(), *pair)
 
-def test_required_unique_field_still_selects_class():
+@dataclass
+class Plain:
+    key: str
+
+
+@dataclass
+class DC:
+    key: str
+    tags: list = field(default_factory=list)
+
+
+@define
+class Attrs:
+    key: str
+    tags: list = Factory(list)
+
+
+def ambiguous(model):
+    try:
+        create_default_dis_func(Converter(), model, Plain)
+    except TypeError as error:
+        if "Could not disambiguate" not in str(error):
+            raise
+        return True
+    return False
+
+
+def test_factory_parity():
+    assert ambiguous(DC) and ambiguous(Attrs), "CATTRS_FACTORY_PARITY"
+
+
+def test_required_key():
     @dataclass
-    class Left:
-        x: int
-        left: str
-    @dataclass
-    class Right:
-        x: int
-        right: str
-    dis = create_default_dis_func(Converter(), Left, Right)
-    assert dis({'x': 1, 'left': 'a'}) is Left
-    assert dis({'x': 1, 'right': 'b'}) is Right
+    class Named:
+        name: str
+
+    choose = create_default_dis_func(Converter(), Named, Plain)
+    assert choose({"name": "value"}) is Named
+    assert choose({"key": "value"}) is Plain

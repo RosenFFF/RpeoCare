@@ -35,6 +35,7 @@ export interface AgentArtifact {
     baseSha?: string;
     verification?: import('./maintenance-verification').VerificationContext;
     verificationStale?: boolean;
+    promotedDraftIds?: string[];
     id: string;
     kind: 'reply' | 'patch' | 'reproduction' | 'verification' | 'acceptance';
     title: string;

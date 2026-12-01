@@ -1,22 +1,57 @@
+import { cachedSchema } from '../audit/schema';
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import nodemailer from 'nodemailer';
 import { authDb, hash } from '../github/connection';
+import { workbenchDb, workbenchTransaction } from '../workbench/store';
+
+const guestUuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUnclaimedGuestOwner(database: ReturnType<typeof authDb>, candidate?: string): candidate is string {
+  if (!candidate || !guestUuidPattern.test(candidate)) return false;
+  if (database.prepare('SELECT 1 FROM github_accounts WHERE owner=?').get(candidate)) return false;
+  if (database.prepare('SELECT 1 FROM email_accounts WHERE owner=?').get(candidate)) return false;
+  return true;
+}
+
+/** 将未占用的匿名访客工作区记录合并或关联至已验证登录账户，保留目标账户已有主键记录 */
+function adoptGuestWorkspaceIfAvailable(targetOwner: string, guestOwner?: string) {
+  const database = emailDb();
+  if (!guestOwner || guestOwner === targetOwner || !isUnclaimedGuestOwner(database, guestOwner)) return;
+  workbenchTransaction(() => {
+    const wb = workbenchDb();
+    const hasTable = (name: string) =>
+      Boolean(wb.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name));
+
+    for (const singleOwnerTable of ['projects', 'local_workspaces', 'workspace_bridges']) {
+      if (!hasTable(singleOwnerTable)) continue;
+      const targetExists = wb.prepare(`SELECT 1 FROM ${singleOwnerTable} WHERE owner=?`).get(targetOwner);
+      if (!targetExists) {
+        wb.prepare(`UPDATE ${singleOwnerTable} SET owner=? WHERE owner=?`).run(targetOwner, guestOwner);
+      }
+    }
+    for (const multiRowTable of ['drafts', 'audit_runs', 'reproduction_jobs']) {
+      if (!hasTable(multiRowTable)) continue;
+      wb.prepare(`UPDATE ${multiRowTable} SET owner=? WHERE owner=?`).run(targetOwner, guestOwner);
+    }
+  });
+}
 
 const scrypt = promisify(scryptCallback);
-export function emailDb() {
-  const database = authDb();
+export const emailDb = cachedSchema(authDb, database => {
   database.exec(`CREATE TABLE IF NOT EXISTS email_accounts (email TEXT PRIMARY KEY, owner TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS email_tokens (hash TEXT PRIMARY KEY, email TEXT NOT NULL, purpose TEXT NOT NULL, expires INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS auth_attempts (key TEXT NOT NULL, at INTEGER NOT NULL);`);
-  return database;
-}
+    CREATE TABLE IF NOT EXISTS auth_attempts (key TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS auth_attempts_key_at ON auth_attempts(key, at);
+    CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts(at);`);
+});
+const limited = '请求过于频繁，请一小时后重试。';
 export function rateLimit(key: string, limit = 10) {
-  const database = emailDb(), now = Date.now();
+  const database = emailDb(), now = Date.now(), bucket = hash(key);
   database.prepare('DELETE FROM auth_attempts WHERE at<?').run(now - 3600_000);
-  const count = database.prepare('SELECT COUNT(*) AS n FROM auth_attempts WHERE key=?').get(hash(key)) as { n: number };
-  if (count.n >= limit) throw new Error('请求过于频繁，请一小时后重试。');
-  database.prepare('INSERT INTO auth_attempts VALUES (?, ?)').run(hash(key), now);
+  const result = database.prepare('INSERT INTO auth_attempts SELECT ?, ? WHERE (SELECT COUNT(*) FROM auth_attempts WHERE key=? AND at>=?) < ?')
+    .run(bucket, now, bucket, now - 3600_000, limit);
+  if (!result.changes) throw new Error(limited);
 }
 export async function passwordHash(password: string): Promise<string> {
   const salt = randomBytes(16).toString('hex'), derived = await scrypt(password, salt, 64) as Buffer;
@@ -42,22 +77,26 @@ async function sendToken(email: string, purpose: 'verify' | 'reset') {
   catch { database.prepare('DELETE FROM email_tokens WHERE hash=?').run(hash(token)); throw new Error('邮件发送失败，请检查邮件服务配置后重试。'); }
   finally { transport.close(); }
 }
-export async function register(email: string, name: string, password: string) {
+export async function register(email: string, name: string, password: string, preferredOwner?: string) {
   rateLimit(`register:${email}`, 5);
   if (!mailConfigured()) throw new Error('邮件服务尚未配置，暂时不能注册。');
   const database = emailDb();
-  const existing = database.prepare('SELECT verified FROM email_accounts WHERE email=?').get(email) as { verified: number } | undefined;
+  const existing = database.prepare('SELECT owner, verified FROM email_accounts WHERE email=?').get(email) as { owner: string; verified: number } | undefined;
   if (existing?.verified) return;
   const digest = await passwordHash(password);
-  database.prepare('INSERT INTO email_accounts VALUES (?, ?, ?, ?, 0) ON CONFLICT(email) DO UPDATE SET name=excluded.name, password=excluded.password WHERE email_accounts.verified=0').run(email, randomUUID(), name, digest);
+  const candidateOwner = isUnclaimedGuestOwner(database, preferredOwner) ? preferredOwner : (existing?.owner ?? randomUUID());
+  database.prepare('INSERT INTO email_accounts VALUES (?, ?, ?, ?, 0) ON CONFLICT(email) DO UPDATE SET owner=excluded.owner, name=excluded.name, password=excluded.password WHERE email_accounts.verified=0').run(email, candidateOwner, name, digest);
   await sendToken(email, 'verify');
 }
-export async function login(email: string, password: string) {
-  rateLimit(`login:${email}`, 15);
-  const database = emailDb();
+export async function login(email: string, password: string, preferredOwner?: string) {
+  const database = emailDb(), key = `login:${email}`, limit = 15;
+  const attempts = database.prepare('SELECT COUNT(*) AS count FROM auth_attempts WHERE key=? AND at>=?').get(hash(key), Date.now() - 3600_000);
+  if (Number(attempts?.count) >= limit) throw new Error(limited);
   const account = database.prepare('SELECT owner, password, verified FROM email_accounts WHERE email=?').get(email) as { owner: string; password: string; verified: number } | undefined;
   const valid = await verifyPassword(password, account?.password || `${'0'.repeat(32)}:${'0'.repeat(128)}`);
+  if (!account || !valid) rateLimit(key, limit);
   if (!account || !valid || !account.verified) throw new Error('邮箱、密码或验证状态不正确，请检查后重试。');
+  adoptGuestWorkspaceIfAvailable(account.owner, preferredOwner);
   const token = randomBytes(32).toString('hex');
   database.prepare('INSERT INTO login_sessions VALUES (?, ?, ?)').run(hash(token), account.owner, Date.now() + 30 * 86400_000);
   return token;

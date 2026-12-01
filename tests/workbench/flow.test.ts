@@ -43,6 +43,7 @@ test('report draft and explicit publish form a persistent isolated flow', async 
       const url = String(input), body = init?.body ? JSON.parse(String(init.body)) : null; calls.push({ url, body });
       if (url.endsWith('/repos/example/project')) return Response.json({ permissions: { push: true }, default_branch: 'main' });
       if (url.endsWith('/commits/main')) return Response.json({ sha, commit: { tree: { sha: 'tree' } } });
+      if (url.includes('/git/trees/tree?')) return Response.json({ tree: [], truncated: false });
       if (url.endsWith('/pulls')) return Response.json({ html_url: 'https://github.com/example/project/pull/1' });
       return Response.json({ sha: 'new-sha' });
     });

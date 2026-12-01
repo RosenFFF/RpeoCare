@@ -20,4 +20,4 @@ export function applyAppearance(appearance: Appearance) {
 }
 
 // Apply saved colors and sidebar width before first paint. Only validated values reach the DOM.
-export const appearanceBootstrap = `(function(){try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)})||'null');var d=document.documentElement;d.dataset.theme=p&&p.theme==='dark'?'dark':'light';d.dataset.sidebarCollapsed=String(!!p&&p.sidebarCollapsed===true)}catch(e){}})();`;
+export const appearanceBootstrap = `(function(){try{var d=document.documentElement;if(window.repocareDesktop&&window.repocareDesktop.isDesktop){d.dataset.desktop='true';}var p=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)})||'null');d.dataset.theme=p&&p.theme==='dark'?'dark':'light';d.dataset.sidebarCollapsed=String(!!p&&p.sidebarCollapsed===true)}catch(e){}})();`;

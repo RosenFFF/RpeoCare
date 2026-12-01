@@ -1,24 +1,92 @@
 'use client';
 import Link from 'next/link';
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
+import {parsePatch} from 'diff';
 import {ArrowRight,ChevronRight,Download,FileCode2} from 'lucide-react';
 import type {AgentArtifact,AgentWorkspaceData,MaintenanceTask} from '@/contracts/agent';
 import type {ReproductionJob,ReproductionStep} from '@/contracts/workbench';
 import {MaintenanceVerification} from './maintenance-verification';
-import {executionFailureLabels} from '@/shared/lib/maintenance-verification';
+import {executionFailureLabels,verificationCoverage} from '@/shared/lib/maintenance-verification';
 import {planPrerequisites,preflightReadiness,reportPrerequisites,requiresPythonPreflight} from '@/shared/lib/execution-readiness';
 import {ExecutionReadiness,PrerequisiteReview} from './maintenance-readiness';
 
 export function EvidenceLinks({task,ids}:{task:MaintenanceTask;ids:string[]}){return <div className="ma-refs">{ids.map(id=><a key={id} href={`#maintenance-${task.id}-${id}`} onClick={()=>{const element=document.getElementById(`maintenance-${task.id}-${id}`);if(element instanceof HTMLDetailsElement){element.open=true;let parent=element.parentElement;while(parent){if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement;}}}}>{task.evidence.find(e=>e.id===id)?.label||id}<ChevronRight size={11}/></a>)}</div>;}
 type ArtifactProps={artifact:AgentArtifact;task:MaintenanceTask;data:AgentWorkspaceData;busy:boolean;stale?:boolean;action:(body:unknown)=>Promise<boolean>};
 export function MaintenanceArtifact(props:ArtifactProps){return props.artifact.superseded?<details className="ma-history"><summary>历史方案 · {props.artifact.title} · 第 {props.artifact.revision||1} 版</summary><ArtifactBody {...props}/></details>:<ArtifactBody {...props}/>;}
+function PairedExecutionBar({artifact,task,jobs,data,busy,historical,action}:{artifact:AgentArtifact;task:MaintenanceTask;jobs:ReproductionJob[];data:AgentWorkspaceData;busy:boolean;historical?:boolean;action:(body:unknown)=>Promise<boolean>}){
+  const context=artifact.verification;
+  const [requirementIds,setRequirementIds]=useState<string[]>(()=>context?.requirements.map(r=>r.id)||[]);
+  const [confirmed,setConfirmed]=useState(false);
+  const [environmentConfirmed,setEnvironmentConfirmed]=useState(false);
+  if(!context||jobs.length!==2||jobs.some(job=>job.status!=='awaiting-confirmation'))return null;
+  const needsPreflight=jobs.some(job=>requiresPythonPreflight(job.plan));
+  const preflights=jobs.map(job=>preflightReadiness(job,data.jobs));
+  const preflightRunning=preflights.some(item=>item.state==='running');
+  const preflightReady=!needsPreflight||(preflights.every(item=>['ready','review'].includes(item.state))&&environmentConfirmed);
+  const blockers=jobs.some(job=>planPrerequisites(job).blockers.length>0)||reportPrerequisites(task).blockers.length>0;
+  const reviewed=context.requirements.every(req=>requirementIds.includes(req.id));
+  const canExecute=!busy&&!historical&&confirmed&&reviewed&&preflightReady&&!blockers&&data.sandboxConfigured&&data.reproductionWorkerOnline&&!['cancelled','queued','running'].includes(task.status);
+  return <section className="ma-paired-confirm" aria-label="双版本配对快捷确认">
+    <div className="ma-paired-head"><strong>配对单次确认 · 同步执行原版与候选对照</strong><span>一次核对需求与测试，自动将两组隔离任务同时入队</span></div>
+    {needsPreflight&&<div className="ma-paired-preflight"><button type="button" className="button button-secondary" disabled={busy||!!historical||!data.sandboxConfigured||!data.reproductionWorkerOnline||preflightRunning||['queued','running','cancelled'].includes(task.status)} onClick={()=>void action({action:'preflight-pair',id:task.id,artifactId:artifact.id,fingerprint:context.fingerprint})}>{preflightRunning?'两版环境检查中…':preflights.every(item=>item.check?.preflight)?'重新检查两版环境':'一键检查两版运行环境'}</button><span>{preflights.every(item=>['ready','review'].includes(item.state))?'两版静态预检已完成，请勾选确认后执行':preflights.some(item=>item.state==='blocked')?'预检发现环境阻塞，请展开下方明细查看':'执行前需先完成静态环境预检'}</span></div>}
+    <fieldset className="ma-requirement-confirm"><legend>核对共同需求与原版预期断言（勾选一次同时生效于两版）</legend>{context.requirements.map(requirement=><label key={requirement.id}><input type="checkbox" checked={requirementIds.includes(requirement.id)} onChange={event=>setRequirementIds(current=>event.target.checked?[...current,requirement.id]:current.filter(id=>id!==requirement.id))}/><span>{requirement.text}<small>测试：{requirement.command} · 预期断言：{requirement.failureSignal}</small></span></label>)}</fieldset>
+    {needsPreflight&&<label className="ma-confirm"><input type="checkbox" checked={environmentConfirmed} disabled={!preflights.every(item=>['ready','review'].includes(item.state))} onChange={event=>setEnvironmentConfirmed(event.target.checked)}/>我已核对两版环境预检结果及结论范围限制</label>}
+    <label className="ma-confirm"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>我已审阅候选补丁与共享测试，同意在断网隔离沙箱中同步执行原版与候选计划</label>
+    <button type="button" className="button button-primary" disabled={!canExecute} onClick={()=>void action({action:'confirm-pair',id:task.id,artifactId:artifact.id,fingerprint:context.fingerprint,confirmed:true,requirementIds,...(needsPreflight?{environmentConfirmed:true}:{})})}>一键确认并执行双版对照<ArrowRight size={14}/></button>
+  </section>;
+}
+function patchLineCounts(diff?: string) {
+  if (!diff) return null;
+  try {
+    const hunks = parsePatch(diff).flatMap(file => file.hunks);
+    if (!hunks.length) return null;
+    let additions = 0;
+    let deletions = 0;
+    for (const hunk of hunks) {
+      for (const line of hunk.lines) {
+        if (line.startsWith('+')) additions++;
+        if (line.startsWith('-')) deletions++;
+      }
+    }
+    return { additions, deletions };
+  } catch {
+    // A partial historical diff can still be reviewed and downloaded verbatim.
+    return null;
+  }
+}
+
 function ArtifactBody({artifact,task,data,busy,action,stale}:ArtifactProps){
+  const lineCounts = useMemo(() => patchLineCounts(artifact.diff), [artifact.diff]);
   const download=()=>{const url=URL.createObjectURL(new Blob([artifact.diff||''],{type:'text/x-diff;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download=`repocare-${task.id.slice(0,8)}.patch`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  const pairedJobs=artifact.jobIds?.map(id=>data.jobs.find(j=>j.id===id)).filter((j):j is ReproductionJob=>Boolean(j))||[];
   const plans=artifact.jobIds?.map((id,index)=>{const job=data.jobs.find(j=>j.id===id);return job?<ExecutionPlan key={`${id}:${job.preflightJobId||''}:${job.prerequisiteReviews?.at(-1)?.reviewedAt||''}`} artifact={artifact} task={task} job={job} historical={artifact.superseded||artifact.verificationStale} label={artifact.verification?(index===0?'原始版本':'应用补丁后'):'复现计划'} data={data} busy={busy} action={action}/>:<p key={id}>执行记录暂不可用</p>;});
+  const linkedVerification=artifact.kind==='patch'?task.artifacts.filter(item=>(item.kind==='acceptance'||item.kind==='verification')&&!item.superseded&&item.patchId===artifact.id).at(-1):undefined;
+  const linkedRegressed=Boolean(linkedVerification?.verification&&verificationCoverage(linkedVerification.verification,data.jobs,linkedVerification.verificationStale).results.some(r=>r.regressed));
+  const promotedIds=artifact.promotedDraftIds||(artifact.draftId?[artifact.draftId]:[]);
   return <article className={`ma-artifact ma-artifact-${artifact.kind}`} id={`maintenance-artifact-${artifact.id}`} tabIndex={-1}>
-    {!artifact.verification&&<><div className="ma-artifact-heading"><FileCode2 size={18} aria-hidden="true"/><h4>{artifact.kind==='patch'?'候选补丁':artifact.title} <small>第 {artifact.revision||1} 版 · {artifact.files?.length||0} 个文件{artifact.superseded?' · 历史方案':''}</small></h4>{artifact.draftId&&<Link href={`/improvements?draft=${artifact.draftId}`}>审阅草稿<ArrowRight size={13}/></Link>}{artifact.diff&&<button type="button" onClick={download}><Download size={13} aria-hidden="true"/>下载补丁</button>}</div>{artifact.diff&&<details><summary>审阅文件差异 <small>基于 {(artifact.baseSha||task.commitSha)?.slice(0,10)}</small></summary><p>{artifact.title}</p><div className="ma-file-list">{artifact.files?.map(file=><code key={file.path}>{file.created?'新增':'修改'} · {file.path}</code>)}</div><pre tabIndex={0} className="ma-diff">{artifact.diff.split('\n').map((line,i)=><span key={i} className={line.startsWith('+')?'is-add':line.startsWith('-')?'is-remove':''}>{line}{'\n'}</span>)}</pre><p>候选尚未应用或提交，请在对应版本的开发分支审阅。</p></details>}<details className="ma-artifact-sources"><summary>方案引用依据 · {artifact.evidenceIds.length} 项</summary><EvidenceLinks task={task} ids={artifact.evidenceIds}/></details></>}
+    {!artifact.verification && <>
+      <div className="ma-artifact-heading">
+        <div className="ma-artifact-identity">
+          <FileCode2 size={18} aria-hidden="true"/>
+          <h4>{artifact.kind==='patch'?'候选补丁':artifact.title} <small>第 {artifact.revision||1} 版 · {artifact.files?.length||0} 个文件{artifact.superseded?' · 历史方案':''}</small></h4>
+        </div>
+        {promotedIds.length>0?<Link className="button button-primary" href={`/improvements?draft=${encodeURIComponent(promotedIds[0])}`}>审阅草稿并创建 PR{promotedIds.length>1?`（${promotedIds.length}）`:''}<ArrowRight size={13}/></Link>:artifact.kind==='patch'&&!artifact.superseded&&!stale?<button type="button" className="button button-secondary" disabled={busy||linkedRegressed||['queued','running','cancelled'].includes(task.status)} onClick={()=>void action({action:'promote-patch',id:task.id,patchId:artifact.id,includeSharedTests:true})}>{linkedRegressed?'存在回归 · 禁止交付':'转入草稿中心'}<ArrowRight size={13}/></button>:null}
+        {artifact.kind==='patch'&&<a className="button button-secondary" href={`/api/workbench/agent?id=${task.id}&bundle=${artifact.id}`}><Download size={13} aria-hidden="true"/>PR 证据包</a>}
+        {artifact.diff&&<button type="button" onClick={download}><Download size={13} aria-hidden="true"/>下载补丁</button>}
+      </div>
+      {artifact.diff && <details className="ma-patch-review">
+        <summary>审阅文件差异 <small>基于 <code>{(artifact.baseSha||task.commitSha)?.slice(0,10)}</code></small>
+          {lineCounts && <small className="ma-patch-counts">新增 {lineCounts.additions} 行 · 删除 {lineCounts.deletions} 行</small>}
+        </summary>
+        <p>{artifact.title}</p>
+        <div className="ma-file-list">{artifact.files?.map(file=><code key={file.path}>{file.created?'新增':'修改'} · {file.path}</code>)}</div>
+        <pre tabIndex={0} className="ma-diff">{artifact.diff.split('\n').map((line,i)=><span key={i} className={line.startsWith('+')?'is-add':line.startsWith('-')?'is-remove':''}>{line}{'\n'}</span>)}</pre>
+        <p>候选尚未应用或提交，可先执行双版同测试对照，或转入草稿中心审阅创建受控 Draft PR。</p>
+      </details>}
+      <details className="ma-artifact-sources"><summary>方案引用依据 · {artifact.evidenceIds.length} 项</summary><EvidenceLinks task={task} ids={artifact.evidenceIds}/></details>
+    </>}
     {(artifact.kind==='verification'||artifact.kind==='acceptance')&&<MaintenanceVerification artifact={artifact} task={task} jobs={data.jobs} stale={stale||artifact.superseded} busy={busy} action={action}/>}
-    {plans?.length ? <details className="ma-plan-review" id={`maintenance-review-${artifact.id}`}><summary>{artifact.verification?'审阅与执行两版计划':'审阅与执行复现计划'}<span>{artifact.jobIds?.filter(id=>data.jobs.some(job=>job.id===id&&job.status==='awaiting-confirmation')).length||0} 组待确认</span></summary><p>先核对候选补丁与共享测试，再分别审阅、确认执行。查看本区域不会运行代码。</p><PrerequisiteReview key={`${artifact.id}:${task.updatedAt}`} task={task} artifact={artifact} jobs={data.jobs.filter(job=>artifact.jobIds?.includes(job.id))} disabled={busy||!!stale||!!artifact.superseded||!!artifact.verificationStale} action={action}/><div className="ma-execution-grid">{plans}</div></details> : null}
+    {plans?.length ? <details className="ma-plan-review" id={`maintenance-review-${artifact.id}`}><summary>{artifact.verification?'审阅与执行两版计划':'审阅与执行复现计划'}<span>{artifact.jobIds?.filter(id=>data.jobs.some(job=>job.id===id&&job.status==='awaiting-confirmation')).length||0} 组待确认</span></summary><p>先核对候选补丁与共享测试，可使用上方配对单次确认同步启动两组对照，或展开各版本单独核查。查看本区域不会运行代码。</p><PrerequisiteReview key={`${artifact.id}:${task.updatedAt}`} task={task} artifact={artifact} jobs={data.jobs.filter(job=>artifact.jobIds?.includes(job.id))} disabled={busy||!!stale||!!artifact.superseded||!!artifact.verificationStale} action={action}/><PairedExecutionBar artifact={artifact} task={task} jobs={pairedJobs} data={data} busy={busy} historical={stale||artifact.superseded||artifact.verificationStale} action={action}/><div className="ma-execution-grid">{plans}</div></details> : null}
   </article>;
 }
 function PlanSteps({steps}:{steps:ReproductionStep[]}){

@@ -1,12 +1,24 @@
 import type { Category, CheckResult, Evidence, RepoSnapshot } from '../../contracts/audit';
 import { languageConfiguration } from './languages';
 
-function fileUrl(snapshot: RepoSnapshot, path: string): string {
-  return `${snapshot.repository.url}/blob/${snapshot.repository.sha}/${path.split('/').map(encodeURIComponent).join('/')}`;
+export function snapshotUrl(snapshot: RepoSnapshot, path: string): string | undefined {
+  const { sourceKind, url, owner, name, sha } = snapshot.repository;
+  if (sourceKind === 'local' || sourceKind === 'sample') return undefined;
+  let base = url;
+  const segments = path.split('/');
+  if (sourceKind === 'gitee' || url.startsWith('https://gitee.com/')) {
+    if (!/^[a-f0-9]{40}$/i.test(sha) || !owner || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(owner)
+      || !name || !/^[a-z0-9._-]{1,100}$/i.test(name) || name === '.' || name === '..') return undefined;
+    if (path !== '/' && (!path.isWellFormed() || path.includes('\\')
+      || segments.some(segment => !segment || segment === '.' || segment === '..'))) return undefined;
+    base = `https://gitee.com/${owner}/${name}`;
+  }
+  if (path === '/') return `${base}/tree/${sha}`;
+  return `${base}/blob/${sha}/${segments.map(encodeURIComponent).join('/')}`;
 }
 
 function evidence(snapshot: RepoSnapshot, path: string, note?: string): Evidence {
-  return { path, url: fileUrl(snapshot, path), ...(note ? { note } : {}) };
+  return { path, url: snapshotUrl(snapshot, path), ...(note ? { note } : {}) };
 }
 
 function presence(snapshot: RepoSnapshot, options: { id: string; title: string; category: Category; match: (path: string) => boolean; summary: string; missing: string; suggestion: string }): CheckResult {
@@ -20,7 +32,7 @@ function presence(snapshot: RepoSnapshot, options: { id: string; title: string; 
     id: options.id, title: options.title, category: options.category, source: 'rule',
     status: snapshot.treeTruncated ? 'unknown' : 'needs_attention',
     summary: snapshot.treeTruncated ? '目录不完整，无法确认是否存在相关文件。' : options.missing,
-    evidence: [{ path: '/', url: `${snapshot.repository.url}/tree/${snapshot.repository.sha}`, note: snapshot.treeTruncated ? '当前仅搜索了 GitHub 返回的部分目录。' : '已搜索该提交的完整文件目录；判断范围仅限本项支持的常见路径与命名。' }],
+    evidence: [{ path: '/', url: snapshotUrl(snapshot, '/'), note: snapshot.treeTruncated ? '当前仅搜索了快照中的部分目录。' : '已搜索该提交的完整文件目录；判断范围仅限本项支持的常见路径与命名。' }],
     suggestion: options.suggestion,
   };
 }
@@ -43,7 +55,10 @@ function scripts(data: Record<string, unknown>): Record<string, string> {
 
 function configurationCheck(snapshot: RepoSnapshot, type: 'test' | 'lint'): CheckResult {
   const language = languageConfiguration(snapshot, type);
-  if (language) return language;
+  if (language) {
+    for (const item of language.evidence) item.url = snapshotUrl(snapshot, item.path);
+    return language;
+  }
   const isTest = type === 'test';
   const base = { id: isTest ? 'test-entry' : 'code-style', title: isTest ? '测试入口' : '代码规范配置', category: '工程' as const, source: 'rule' as const };
   if (!isTest) {
@@ -68,14 +83,26 @@ function configurationCheck(snapshot: RepoSnapshot, type: 'test' | 'lint'): Chec
   };
 }
 
+function isIssueTemplate(path: string): boolean {
+  return /^(?:\.github\/|docs\/)?issue_template\.md$/.test(path)
+    || /^\.gitee\/issue_template(?:(?:\.[a-z]{2,3}(?:-[a-z0-9]+)*)?\.(?:md|ya?ml))?$/.test(path)
+    || /^\.(?:github|gitee)\/issue_template\/(?!config\.ya?ml$)[^/]+\.(?:md|ya?ml)$/.test(path);
+}
+
+function isPullRequestTemplate(path: string): boolean {
+  return /^(?:\.github\/|docs\/)?pull_request_template\.md$/.test(path)
+    || /^\.gitee\/pull_request_template(?:(?:\.[a-z]{2,3}(?:-[a-z0-9]+)*)?\.md)?$/.test(path)
+    || /^(?:\.(?:github|gitee)\/|docs\/)?pull_request_template\/[^/]+\.md$/.test(path);
+}
+
 export function runRules(snapshot: RepoSnapshot): CheckResult[] {
   return [
     presence(snapshot, { id: 'readme', title: '项目说明', category: '文档', match: path => /^(?:\.github\/|docs\/)?readme(?:\.(?:md|markdown|rst|txt|adoc))?$/.test(path), summary: '发现项目说明文件；内容完整性由后续分析判断。', missing: '未在根目录、docs 或 .github 中发现常见命名的 README。', suggestion: '补充项目用途、安装方法与最小使用示例。' }),
     presence(snapshot, { id: 'license', title: '开源许可', category: '文档', match: path => /^(?:license|licence|copying)(?:\.[a-z0-9_-]+)?$/.test(path), summary: '发现根目录许可证文件；未判断许可证类型、有效性或合规性。', missing: '未在根目录发现常见命名的许可证文件。', suggestion: '根据项目实际授权情况提供许可证文件；本项不构成法律判断。' }),
     presence(snapshot, { id: 'contributing', title: '贡献指南', category: '协作', match: path => /^(?:\.github\/|docs\/)?contributing(?:\.(?:md|markdown|rst|txt|adoc))?$/.test(path), summary: '发现贡献指南文件；尚未判断流程说明是否充分。', missing: '未在根目录、docs 或 .github 中发现常见命名的贡献指南。', suggestion: '说明本地开发、验证方法和提交贡献的流程。' }),
-    presence(snapshot, { id: 'issue-template', title: 'Issue 模板', category: '协作', match: path => /^(?:\.github\/|docs\/)?issue_template\.md$/.test(path) || /^\.github\/issue_template\/(?!config\.ya?ml$)[^/]+\.(?:md|ya?ml)$/.test(path), summary: '发现 Issue 反馈模板文件；未验证模板字段及语法。', missing: '未发现常见路径的 Issue 模板；仅有 config.yml 不计为反馈模板。', suggestion: '提供问题描述、复现步骤、预期行为及环境信息字段。' }),
-    presence(snapshot, { id: 'pr-template', title: 'PR 模板', category: '协作', match: path => /^(?:\.github\/|docs\/)?pull_request_template\.md$/.test(path) || /^(?:\.github\/|docs\/)?pull_request_template\/[^/]+\.md$/.test(path), summary: '发现 Pull Request 模板文件；未验证模板内容。', missing: '未发现常见路径的 Pull Request 模板。', suggestion: '提供改动说明、关联 Issue 和验证记录字段。' }),
-    presence(snapshot, { id: 'ci', title: '持续集成', category: '工程', match: path => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path), summary: '发现 GitHub Actions 配置；未查询或运行工作流，不代表 CI 已通过。', missing: '未发现 GitHub Actions 工作流；本项未检测外部 CI 服务。', suggestion: '根据项目需要配置自动构建、测试或代码检查。' }),
+    presence(snapshot, { id: 'issue-template', title: 'Issue 模板', category: '协作', match: isIssueTemplate, summary: '发现 Issue 反馈模板文件；未验证模板字段及语法。', missing: '未发现常见路径的 Issue 模板；仅有 config.yml 不计为反馈模板。', suggestion: '提供问题描述、复现步骤、预期行为及环境信息字段。' }),
+    presence(snapshot, { id: 'pr-template', title: 'PR 模板', category: '协作', match: isPullRequestTemplate, summary: '发现 Pull Request 模板文件；未验证模板内容。', missing: '未发现常见路径的 Pull Request 模板。', suggestion: '提供改动说明、关联 Issue 和验证记录字段。' }),
+    presence(snapshot, { id: 'ci', title: '持续集成', category: '工程', match: path => /^\.(?:github|gitee)\/workflows\/[^/]+\.ya?ml$/.test(path), summary: '发现持续集成工作流配置，仅确认文件存在。', missing: '未在 .github/workflows 或 .gitee/workflows 中发现 YAML 工作流配置。', suggestion: '根据项目需要配置自动构建、测试或代码检查。' }),
     configurationCheck(snapshot, 'test'),
     configurationCheck(snapshot, 'lint'),
   ];

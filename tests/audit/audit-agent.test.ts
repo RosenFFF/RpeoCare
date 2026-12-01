@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AGENT_LIMITS, analyzeWithAgent, createSnapshotTools, isAgentConfigured, validateAgentReport } from '../../src/server/audit/agent';
-import type { RepoSnapshot } from '../../src/contracts/audit';
+import { buildAuditAgentActionPlan, runAuditCheckRemediationAgent } from '../../src/server/audit/remediation-agent';
+import type { AuditReport, RepoSnapshot } from '../../src/contracts/audit';
 import type { AssistantMessage, Context, Model, Api, SimpleStreamOptions } from '@mariozechner/pi-ai';
 
 const snapshot: RepoSnapshot = {
@@ -217,4 +218,192 @@ test('honors caller cancellation before making any model request', async () => {
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(analyzeWithAgent(snapshot, controller.signal), { name: 'AbortError' });
+});
+
+test('buildAuditAgentActionPlan ranks remediation items by engineering priority using snapshot facts', async () => {
+  const richSnapshot: RepoSnapshot = {
+    repository: {
+      owner: 'repocare-samples',
+      name: 'nextjs-taskhub',
+      fullName: 'repocare-samples/nextjs-taskhub',
+      url: 'https://github.com/repocare-samples/nextjs-taskhub',
+      description: 'Sample workspace repo',
+      branch: 'main',
+      sha: 'abcdef0123456789',
+      language: 'TypeScript',
+    },
+    files: [
+      { path: 'README.md', sha: 'r1' },
+      { path: 'package.json', sha: 'p1' },
+      { path: 'package-lock.json', sha: 'l1' },
+      { path: 'src/index.ts', sha: 's1' },
+    ],
+    contents: [
+      { path: 'README.md', content: '# TaskHub\n\n## Overview\n\nLightweight task service.\n', truncated: false },
+      {
+        path: 'package.json',
+        content: JSON.stringify({
+          name: 'nextjs-taskhub',
+          scripts: { dev: 'next dev', build: 'next build', lint: 'eslint .', test: 'node --test' },
+        }),
+        truncated: false,
+      },
+    ],
+    warnings: [],
+    treeTruncated: false,
+  };
+
+  const mockReport: AuditReport = {
+    runId: 'run-remediate-test',
+    generatedAt: new Date().toISOString(),
+    repository: richSnapshot.repository,
+    agentStatus: 'disabled',
+    scope: '8 项规则检查',
+    warnings: [],
+    checks: [
+      {
+        id: 'readme',
+        title: '项目说明',
+        category: '文档',
+        status: 'needs_attention',
+        source: 'rule',
+        summary: 'README 缺少安装与验证命令说明。',
+        evidence: [{ path: 'README.md' }],
+        suggestion: '补充安装和脚本说明。',
+      },
+      {
+        id: 'contributing',
+        title: '贡献指南',
+        category: '协作',
+        status: 'needs_attention',
+        source: 'rule',
+        summary: '未找到 CONTRIBUTING.md。',
+        evidence: [],
+        suggestion: '新增贡献指南。',
+      },
+      {
+        id: 'ci',
+        title: '持续集成',
+        category: '工程',
+        status: 'needs_attention',
+        source: 'rule',
+        summary: '未检测到 .github/workflows/*.yml。',
+        evidence: [],
+        suggestion: '添加 GitHub Actions 工作流。',
+      },
+    ],
+  };
+
+  const plan = await buildAuditAgentActionPlan({
+    report: mockReport,
+    snapshot: richSnapshot,
+  });
+
+  assert.equal(plan.engine, 'rules');
+  assert.equal(plan.repoProfile.packageManager, 'npm');
+  assert.equal(plan.repoProfile.hasLockfile, true);
+  assert.deepEqual(plan.repoProfile.detectedScripts, ['dev', 'build', 'lint', 'test']);
+  assert.equal(plan.steps.length, 3);
+  assert.equal(plan.priorities[0].checkId, 'ci');
+  assert.equal(plan.priorities[0].priority, 'P0');
+  assert.equal(plan.priorities.every((item) => item.canAutoDraft), true);
+});
+
+test('runAuditCheckRemediationAgent executes 3-step pi-Agent tool chain and passes inspectDraft quality guard', async () => {
+  const richSnapshot: RepoSnapshot = {
+    repository: {
+      owner: 'repocare-samples',
+      name: 'nextjs-taskhub',
+      fullName: 'repocare-samples/nextjs-taskhub',
+      url: 'https://github.com/repocare-samples/nextjs-taskhub',
+      description: 'Sample workspace repo',
+      branch: 'main',
+      sha: 'abcdef0123456789',
+      language: 'TypeScript',
+    },
+    files: [
+      { path: 'README.md', sha: 'r1' },
+      { path: 'package.json', sha: 'p1' },
+      { path: 'package-lock.json', sha: 'l1' },
+      { path: 'src/index.ts', sha: 's1' },
+    ],
+    contents: [
+      { path: 'README.md', content: '# TaskHub\n\n## Overview\n\nLightweight task service.\n', truncated: false },
+      {
+        path: 'package.json',
+        content: JSON.stringify({
+          name: 'nextjs-taskhub',
+          scripts: { dev: 'next dev', build: 'next build', test: 'node --test' },
+        }),
+        truncated: false,
+      },
+    ],
+    warnings: [],
+    treeTruncated: false,
+  };
+
+  const mockReport: AuditReport = {
+    runId: 'run-remediate-draft',
+    generatedAt: new Date().toISOString(),
+    repository: richSnapshot.repository,
+    agentStatus: 'disabled',
+    scope: '8 项规则检查',
+    warnings: [],
+    checks: [
+      {
+        id: 'ci',
+        title: '持续集成',
+        category: '工程',
+        status: 'needs_attention',
+        source: 'rule',
+        summary: '未检测到 .github/workflows/*.yml。',
+        evidence: [],
+        suggestion: '添加 GitHub Actions 工作流。',
+      },
+      {
+        id: 'readme',
+        title: '项目说明',
+        category: '文档',
+        status: 'needs_attention',
+        source: 'rule',
+        summary: 'README 缺少安装与验证命令。',
+        evidence: [{ path: 'README.md' }],
+        suggestion: '补充真实可用脚本。',
+      },
+    ],
+  };
+
+  const ciProposal = await runAuditCheckRemediationAgent({
+    owner: 'remediate-test-owner',
+    report: mockReport,
+    snapshot: richSnapshot,
+    checkId: 'ci',
+    saveToDrafts: false,
+  });
+
+  assert.equal(ciProposal.targetPath, '.github/workflows/ci.yml');
+  assert.equal(ciProposal.actionKind, 'create');
+  assert.deepEqual(
+    ciProposal.steps.map((s) => s.tool),
+    ['inspect_snapshot_facts', 'synthesize_target_file', 'verify_draft_quality'],
+  );
+  assert.equal(ciProposal.qualityPassed, true);
+  assert.match(ciProposal.content, /npm ci/);
+  assert.match(ciProposal.content, /npm run build/);
+  assert.doesNotMatch(ciProposal.content, /npm run lint/);
+
+  const readmeProposal = await runAuditCheckRemediationAgent({
+    owner: 'remediate-test-owner',
+    report: mockReport,
+    snapshot: richSnapshot,
+    checkId: 'readme',
+    saveToDrafts: false,
+  });
+
+  assert.equal(readmeProposal.targetPath, 'README.md');
+  assert.equal(readmeProposal.actionKind, 'update');
+  assert.equal(readmeProposal.qualityPassed, true);
+  assert.match(readmeProposal.content, /# TaskHub/);
+  assert.match(readmeProposal.content, /## Overview/);
+  assert.doesNotMatch(readmeProposal.content, /npm run lint/);
 });

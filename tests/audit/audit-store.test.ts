@@ -1,6 +1,8 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { cachedSchema } from '../../src/server/audit/schema';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { acquireWorker, cancelRun, claimRun, createRun, db, getRun, heartbeat, listRuns, releaseWorker, updateRun, workerOnline } from '../../src/server/audit/store';
@@ -52,4 +54,16 @@ test('completed state persists and cannot be cancelled retroactively', () => {
   assert.equal(getRun(run.id)?.status, 'completed');
   assert.equal(getRun(run.id)?.seq, run.seq + 1);
   assert.equal(cancelRun(run.id).status, 'completed');
+});
+
+test('建表缓存按连接隔离，只在首次建表被回滚时重新执行', () => {
+  const first = new DatabaseSync(':memory:'), second = new DatabaseSync(':memory:');
+  let connection = first, calls = 0;
+  const open = cachedSchema(() => connection, database => { calls++; database.exec('CREATE TABLE sample (id INTEGER)'); });
+  try {
+    first.exec('BEGIN'); open(); open(); assert.equal(calls, 1); first.exec('ROLLBACK');
+    first.exec('BEGIN'); open(); first.exec('COMMIT'); open(); open(); assert.equal(calls, 2);
+    connection = second; open(); open(); assert.equal(calls, 3);
+    connection = first; open(); assert.equal(calls, 3);
+  } finally { first.close(); second.close(); }
 });

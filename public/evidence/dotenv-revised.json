@@ -1,0 +1,235 @@
+{
+  "date": "2026-10-17",
+  "issue": "https://github.com/theskumar/python-dotenv/issues/256",
+  "ref": "v0.13.0",
+  "sourceIndex": "/evidence/benchmark-index.json",
+  "sourceSha256": "3be7d08006ffb379c2e12a551ed110087428ed3bd5146fb2397c5198b7777032",
+  "recordedState": "improved",
+  "context": {
+    "baseSha": "784102284471252f418e797c1874a00063426210",
+    "pairId": "f1465acb-37fb-4e12-9bfd-2a1bf748cbe5",
+    "fingerprint": "a9639850c832e049f985fdf7a9e7eb7f0238fe2c2b014d229606b147805373d8",
+    "requirements": [
+      {
+        "text": "Independent check of the reported defect",
+        "quote": "Interpolate=foo/baz # should be bar/baz",
+        "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+        "failureSignal": "HOLDOUT_OVERRIDE",
+        "changedPaths": [
+          "src/dotenv/main.py"
+        ],
+        "source": "#256 正文",
+        "id": "R1-4005db7544"
+      }
+    ],
+    "sharedTestPaths": [
+      "test_repocare_independent.py"
+    ],
+    "regressionCommands": [
+      "python3 -m pytest test_repocare_independent.py::test_normal -q",
+      "python3 -m pytest test_repocare_independent.py::test_override_false -q"
+    ]
+  },
+  "jobs": [
+    {
+      "verificationRole": "baseline",
+      "commitSha": "784102284471252f418e797c1874a00063426210",
+      "status": "not-reproduced",
+      "totalAttempts": 3,
+      "verification": {
+        "pairId": "f1465acb-37fb-4e12-9bfd-2a1bf748cbe5",
+        "fingerprint": "a9639850c832e049f985fdf7a9e7eb7f0238fe2c2b014d229606b147805373d8",
+        "confirmedAt": "2026-10-17T03:02:13.105Z",
+        "confirmedRequirementIds": [
+          "R1-4005db7544"
+        ]
+      },
+      "attemptHistory": [
+        {
+          "index": 1,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+              "code": 1,
+              "ok": false,
+              "failureKind": "assertion",
+              "stdout": "HOLDOUT_OVERRIDE"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+              "code": 0,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+              "code": 1,
+              "ok": false,
+              "failureKind": "assertion",
+              "stdout": "HOLDOUT_OVERRIDE"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+              "code": 0,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+              "code": 1,
+              "ok": false,
+              "failureKind": "assertion",
+              "stdout": "HOLDOUT_OVERRIDE"
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+              "code": 0,
+              "ok": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "verificationRole": "patched",
+      "commitSha": "784102284471252f418e797c1874a00063426210",
+      "status": "reproduced",
+      "totalAttempts": 3,
+      "verification": {
+        "pairId": "f1465acb-37fb-4e12-9bfd-2a1bf748cbe5",
+        "fingerprint": "a9639850c832e049f985fdf7a9e7eb7f0238fe2c2b014d229606b147805373d8",
+        "confirmedAt": "2026-10-17T03:02:29.418Z",
+        "confirmedRequirementIds": [
+          "R1-4005db7544"
+        ]
+      },
+      "attemptHistory": [
+        {
+          "index": 1,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+              "code": 0,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+              "code": 0,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "environmentFingerprint": "d06ad30510690f978c9f219e141cbf0cd9cfc7ae6a7ccaed2077edaa37a1cc63",
+          "steps": [
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_true -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_normal -q",
+              "code": 0,
+              "ok": true
+            },
+            {
+              "type": "run-test",
+              "phase": "verify",
+              "command": "python3 -m pytest test_repocare_independent.py::test_override_false -q",
+              "code": 0,
+              "ok": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-`dev` 同时运行 Web、体检 Worker、复现 Worker 和维护 Agent Worker；复现功能默认关闭，访问 `http://127.0.0.1:3000/workspace`，首次 GitHub 登录无项目进入仓库选择，匿名/邮箱无项目进入体检；已连接项目进入概览或恢复执行任务。执行正式体检需要体检 Worker 在线，维护任务需要 Agent Worker 在线。会话与工具边界见 [维护 Agent](MAINTENANCE_AGENT.md)，环境变量见 [体检部署说明](AUDIT_SETUP.md)。
+`dev` 同时运行 Web、体检 Worker、复现 Worker 和维护 Agent Worker；复现功能默认关闭，访问 `http://127.0.0.1:3000/workspace`，首次 GitHub 登录无项目进入仓库选择，匿名/邮箱无项目进入体检；已连接项目进入概览或恢复执行任务。执行正式体检需要体检 Worker 在线，维护任务需要 Agent Worker 在线。会话与工具边界见 [维护 Agent](MAINTENANCE_AGENT.md)，部署与环境变量见 [部署说明](DEPLOYMENT.md)。
 
 ## 代码组织
 
@@ -36,16 +36,9 @@ npm run check
 
 浏览器回归：先运行 `npm run build`，再运行 `npm run test:e2e`。测试启动独立的 3100 端口生产服务，数据库位于已忽略的 `test-results/e2e.sqlite`，不会复用当前开发服务器。CI 安装 Chromium 并运行这些用例，失败时保留 trace。工作区测试还覆盖 OAuth/PKCE 回调、防重复发布、账户隔离、邮件令牌、Worker 接管和快照恢复。
 
-## 本会话自动同步规则
+## 提交与卫生规范
 
-用户已授权：Codex 每完成一轮代码修改，运行相应检查、审阅差异，然后自动提交并推送到 `origin` 的工作分支。当前为 `main`，远程为 `git@github.com:RosenFFF/RpeoCare.git`。不再逐次询问同步权限。
-
-使用有意义的提交信息，例如 `feat(audit): ...`、`fix(models): ...`、`refactor: ...`。提交前检查暂存差异，只纳入本轮明确相关的文件。不得提交环境密钥、SQLite、模型密钥、依赖目录、构建输出及无关文件。
-
-普通推送成功后核对远程分支提交号，并向用户报告提交号和同步结果。网络、认证或远程冲突导致失败时保留本地成果，报告真实原因；不强制推送，不覆盖远程历史。检查失败先修复，不把未通过的改动描述为已验证完成。
-
-这是 Codex 的持久项目工作规则，不是监视文件保存的后台同步程序；手动修改文件不会立即自动上传。规则原文见根目录 `AGENTS.md`。
-
+使用有意义的提交信息，例如 `feat(audit): ...`、`fix(models): ...`、`refactor: ...`。提交前检查暂存差异，只纳入本轮明确相关的文件。不得提交环境密钥、SQLite 数据库、模型主密钥、依赖目录、构建输出及无关临时文件。
 
 ## 复现 Runner
 
@@ -53,7 +46,7 @@ npm run check
 
 Python 工具的固定版本与 wheel 哈希位于 `reproduction/python-requirements.txt`。显式准备验收可以运行 `npx tsx scripts/accept-python-preparation.ts manifest.json --reviewed`；联网准备还需 `--allow-network`。manifest 包含公开 `repoUrl`、固定 `commitSha`、可选 `branch`、完整 `plan` 及可选预期状态 `expected`。先审阅全部命令与来源；默认工程检查不运行这类容器或真实模型任务。
 
-`evaluate-maintenance.ts --run-models --snapshot=... --goal=...` 在独立数据库中执行系统提示消融。两组共用维护运行时、工具与限制，只有提示不同；`--order=repocare-first` 可以调换顺序。固定快照默认按需重放经过 Git blob 校验的源码，未读取文件不提前消耗源码缓存预算；`--eager-cache` 仅用于复查旧预加载记录。它不表示与独立通用助手的产品对比。历史预加载问题、诊断重跑及真实失败见 [新案例实测](MAINTENANCE_FRESH_EVALUATION.md)。
+`evaluate-maintenance.ts --run-models --snapshot=... --goal=...` 在独立数据库中执行系统提示消融。两组共用维护运行时、工具与限制，只有提示不同；`--order=repocare-first` 可以调换顺序。固定快照默认按需重放经过 Git blob 校验的源码，未读取文件不提前消耗源码缓存预算；`--eager-cache` 仅用于复查旧预加载记录。它不表示与独立通用助手的产品对比。历史归档复核与判定边界见 [案例阅读指南](product/evidence.md)。
 
 ## 模型已配置但请求失败的诊断（2026-10-07）
 

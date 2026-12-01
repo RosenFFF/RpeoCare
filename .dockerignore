@@ -9,3 +9,6 @@ output
 test-results
 playwright-report
 *.tsbuildinfo
+_local_archive
+defense
+tests

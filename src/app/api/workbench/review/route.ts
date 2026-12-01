@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { ensureSameOrigin, errorResponse, jsonResponse, session, smallJson } from '@/server/audit/http';
 import { getProject, getPullRequestReview, listPullReviewHistory, updatePullRequestFinding, withOperation } from '@/server/workbench/store';
-import { getPullRequestReviewContext } from '@/server/github/api';
+import { getRemotePullRequestReviewContext } from '@/server/remote/gateway';
 import { isReviewCurrent, reviewSourceFingerprint } from '@/shared/lib/pr-review-context';
 import { createReviewTask, latestReviewTask, mutateReviewTask } from '@/server/workbench/review-task-store';
 import { activePolicy } from '@/server/workbench/policy';
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     if (!owner || !project || !Number.isSafeInteger(number) || number < 1) return errorResponse('缺少 PR 审查上下文。', 404);
     if (request.nextUrl.searchParams.get('history') === '1') return jsonResponse({ history: listPullReviewHistory(owner, project.repoUrl, number) });
     if (request.nextUrl.searchParams.get('context') === '1') {
-      const context = await getPullRequestReviewContext(owner, project.repoUrl, number, request.signal);
+      const context = await getRemotePullRequestReviewContext(owner, project.repoUrl, number, request.signal);
       const review = getPullRequestReview(owner, project.repoUrl, number);
       const current = Boolean(review && isReviewCurrent(review, context.item) && review.policy?.revision === activePolicy(owner, project.repoUrl)?.revision);
       return jsonResponse({ item: { ...context.item, reviewSnapshot: review ? {
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
     if (input.repoUrl && input.repoUrl !== project.repoUrl) return errorResponse('项目已切换，请重新加载。', 409);
     return await withOperation(owner, `pull-review:${input.number}`, async () => {
       if (input.action === 'finding') {
-        const context = await getPullRequestReviewContext(owner, project.repoUrl, input.number, request.signal);
+        const context = await getRemotePullRequestReviewContext(owner, project.repoUrl, input.number, request.signal);
         const saved = getPullRequestReview(owner, project.repoUrl, input.number);
         if (!saved || !isReviewCurrent(saved, context.item) || saved.policy?.revision !== activePolicy(owner, project.repoUrl)?.revision) return errorResponse('PR 或项目规则已更新，请重新审查。', 409);
         return jsonResponse({ review: updatePullRequestFinding(owner, project.repoUrl, input.number, input.findingId, { status: input.status, reviewerNote: input.reviewerNote }, input.reviewId, input.revision) });
@@ -56,11 +56,11 @@ export async function POST(request: NextRequest) {
       if (input.action === 'cancel' || input.action === 'retry') {
         const task = latestReviewTask(owner, project.repoUrl, input.number);
         if (!task || task.id !== input.taskId) return errorResponse('任务已变化，请刷新。', 409);
-        const context = input.action === 'retry' ? await getPullRequestReviewContext(owner, project.repoUrl, input.number, request.signal) : null;
+        const context = input.action === 'retry' ? await getRemotePullRequestReviewContext(owner, project.repoUrl, input.number, request.signal) : null;
         return jsonResponse({ task: mutateReviewTask(owner, project.repoUrl, input.taskId, input.action, context ? reviewSourceFingerprint(context.item) : undefined, activePolicy(owner, project.repoUrl)?.revision, input.blockId), review: getPullRequestReview(owner, project.repoUrl, input.number), workerOnline: agentWorkerOnline() });
       }
       const connection = selectedConnection(owner); if (!connection) return errorResponse('请先配置模型连接。');
-      const context = await getPullRequestReviewContext(owner, project.repoUrl, input.number, request.signal);
+      const context = await getRemotePullRequestReviewContext(owner, project.repoUrl, input.number, request.signal);
       return jsonResponse({ task: createReviewTask(owner, project.repoUrl, context.item, activePolicy(owner, project.repoUrl), connection, 'force' in input && input.force === true), review: getPullRequestReview(owner, project.repoUrl, input.number), workerOnline: agentWorkerOnline() });
     });
   } catch (error) { return errorResponse(error instanceof Error ? error.message : 'PR 审查未完成。'); }

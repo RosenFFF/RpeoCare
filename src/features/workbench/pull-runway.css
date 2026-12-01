@@ -110,6 +110,13 @@
 .runway-evidence>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:13px}
 .runway-evidence>header button{display:inline-flex;align-items:center;gap:5px;min-height:34px;border:0;background:none;color:var(--accent);font:inherit;font-size:12px}
 
+.runway-card-top>b,
+.runway-panel-number,
+.runway-facts dd,
+.runway-evidence>header strong {
+  font-variant-numeric: tabular-nums;
+}
+
 @media(max-width:1100px){
   .runway-layout{grid-template-columns:minmax(0,1fr)}
   .runway-panel{position:static;order:-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;align-content:start;column-gap:28px;row-gap:8px;border-left:0;border-bottom:1px solid var(--line)}

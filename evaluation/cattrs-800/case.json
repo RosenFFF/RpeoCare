@@ -1,20 +1,16 @@
 {
-  "schemaVersion": 1,
-  "kind": "historical-existing-pr",
   "repoUrl": "https://github.com/python-attrs/cattrs",
-  "number": 800,
+  "issueUrl": "https://github.com/python-attrs/cattrs/pull/800",
   "baseSha": "73fa273b1239fc5c110c4f9b6674972284a2f456",
   "headSha": "41c7397b9b87b479ea272d0f679d7c6538ad367f",
   "productionPath": "src/cattrs/disambiguators.py",
-  "checkSha256": "0e4c15477973f9d659245430972eb2add41710fd834f056900a92e98945a28f4",
-  "targetNode": "test_factory_ambiguity_matches_attrs",
-  "normalNode": "test_required_unique_field_still_selects_class",
-  "failureSignal": "DID NOT RAISE",
-  "sourceIssue": "https://github.com/python-attrs/cattrs/issues/796",
-  "sourcePull": "https://github.com/python-attrs/cattrs/pull/800",
+  "productionSha256": "8b113351b07425d0384e49272e527059707d8f021df2d8acdaa48f138084a0ff",
+  "checkSha256": "ee01a560af24dd412cf65d57f249d87938ea010aaa7fb937ffe96ef5b50b38b9",
+  "targetNode": "test_factory_parity",
+  "normalNode": "test_required_key",
+  "failureSignal": "CATTRS_FACTORY_PARITY",
   "limits": [
-    "Known historical example; not a held-out evaluation.",
-    "Existing PR production change, not a new model repair.",
-    "One attempt per version in the public replay; no full-suite or browser claim."
+    "Historical PR base/head; distinct from the v24.1.2 illustrative local fixture.",
+    "Preparation alone does not execute or verify either version."
   ]
 }

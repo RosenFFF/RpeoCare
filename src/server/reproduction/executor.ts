@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve, relative, dirname, isAbsolute } from 'node:path';
@@ -6,6 +6,7 @@ import type { ReproductionArtifact, ReproductionAttempt, ReproductionJob, Reprod
 import { parseRepositoryUrl } from '@/server/audit/github';
 import { updateLeasedReproduction } from '@/server/workbench/store';
 import { renewReproductionLease } from './queue';
+import { hasCachedDependencies, restoreCachedDependencies, saveCachedDependencies } from './dep-cache';
 import { dependencyCommand } from '../../../reproduction/commands.mjs';
 
 const root = () => resolve(process.env.REPOCARE_REPRO_ARTIFACTS || 'data/reproduction');
@@ -95,13 +96,15 @@ async function runSandbox(job: ReproductionJob, workspace: string, outputDir: st
   await mkdir(outputDir, { recursive: true });
   const planPath = resolve(outputDir, 'plan.json');
   await writeFile(planPath, JSON.stringify(job.plan, null, 2), 'utf8');
+  const containerName = `repocare-repro-${randomUUID()}`;
   const args = [
-    'run', '--rm', '--network', network, '--read-only', '--cap-drop', 'ALL',
+    'run', '--rm', '--init', '--name', containerName, '--network', network, '--read-only', '--cap-drop', 'ALL',
     '--security-opt', 'no-new-privileges:true', '--pids-limit', '256', '--memory', '2g', '--cpus', '2', '--shm-size', '512m',
     '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
     '-e', 'REPRO_PLAN=/input/plan.json', '-e', 'REPRO_WORKSPACE=/workspace', '-e', 'REPRO_ARTIFACTS=/artifacts',
     '-e', `REPRO_PHASE=${phase}`, '-e', `REPRO_TIMEOUT_MS=${timeoutMs()}`,
     '-v', `${dockerPath(workspace)}:/workspace:${phase === 'preflight' ? 'ro' : 'rw'}`, '-v', `${dockerPath(outputDir)}:/artifacts:rw`, '-v', `${dockerPath(planPath)}:/input/plan.json:ro`,
+    '-v', `${dockerPath(resolve(workspace, '.git'))}:/workspace/.git:ro`,
     job.environment?.runnerImageId || image(),
   ];
   if (typeof process.getuid === 'function' && typeof process.getgid === 'function') args.splice(args.length - 1, 0, '--user', `${process.getuid()}:${process.getgid()}`);
@@ -123,17 +126,26 @@ async function runSandbox(job: ReproductionJob, workspace: string, outputDir: st
       const result = JSON.parse(await readFile(resultPath, 'utf8')) as SandboxResult;
       return result;
     } catch { return { error: executed.stderr || 'Runner 未生成结果。' }; }
+  } catch (error) {
+    await run('docker', ['rm', '-f', containerName], { timeout: 10_000 }).catch(() => null);
+    throw error;
   } finally { clearInterval(progressTimer); }
 }
 
 async function executeAttempt(job: ReproductionJob, workspace: string, attemptDir: string, index: number, save: SaveJob) {
   const total = attemptLimit(job);
   if (requiresDependencyNetwork(job)) {
-    if (process.env.REPOCARE_REPRO_ALLOW_NETWORK !== 'true') throw new Error('复现计划需要安装依赖，但沙箱网络默认关闭。确认依赖来源可信后设置 REPOCARE_REPRO_ALLOW_NETWORK=true。');
-    save({ phase: 'dependencies', phaseStartedAt: new Date().toISOString(), currentAttempt: index, currentStep: 0, currentStepLabel: '正在准备测试依赖', progress: `第 ${index}/${total} 次验证：正在受限联网准备依赖` });
-    const dependency = await runSandbox(job, workspace, resolve(attemptDir, 'dependencies'), 'dependencies', 'bridge', save);
-    save({ dependencySteps: dependency.steps || [] });
-    if (dependency.error) throw Object.assign(new Error(dependency.error), { failureKind: dependency.failureKind || 'dependencies' });
+    const imageId = job.environment?.runnerImageId || '';
+    const cached = await restoreCachedDependencies(root(), job, workspace, imageId);
+    if (cached) save({ dependencySteps: cached, progress: '已从只读缓存恢复固定版本的测试依赖。' });
+    else {
+      if (process.env.REPOCARE_REPRO_ALLOW_NETWORK !== 'true') throw new Error('复现计划需要安装依赖，但沙箱网络默认关闭。确认依赖来源可信后设置 REPOCARE_REPRO_ALLOW_NETWORK=true。');
+      save({ phase: 'dependencies', phaseStartedAt: new Date().toISOString(), currentAttempt: index, currentStep: 0, currentStepLabel: '正在准备测试依赖', progress: `第 ${index}/${total} 次验证：正在受限联网准备依赖` });
+      const dependency = await runSandbox(job, workspace, resolve(attemptDir, 'dependencies'), 'dependencies', 'bridge', save);
+      save({ dependencySteps: dependency.steps || [] });
+      if (dependency.error) throw Object.assign(new Error(dependency.error), { failureKind: dependency.failureKind || 'dependencies' });
+      await saveCachedDependencies(root(), job, workspace, imageId, dependency.steps || []);
+    }
   }
   save({ phase: 'execution', phaseStartedAt: new Date().toISOString(), currentAttempt: index, currentStep: 0, currentStepLabel: '正在启动隔离 Runner', progress: `第 ${index}/${total} 次验证：执行期网络已关闭` });
   const result = await runSandbox(job, workspace, resolve(attemptDir, 'execution'), 'execution', 'none', save);
@@ -205,7 +217,7 @@ export async function executeReproduction(owner: string, initial: ReproductionJo
       if (inspected.error) throw Object.assign(new Error(inspected.error), { failureKind: 'setup' });
       const raw = JSON.parse(await readFile(resolve(directory, 'preflight.json'), 'utf8')) as import('@/contracts/execution-readiness').EnvironmentPreflight;
       if (!['ready', 'review', 'blocked'].includes(raw.status) || !Array.isArray(raw.checks) || raw.checks.length > 80) throw new Error('预检结果格式不完整。');
-      if (requiresDependencyNetwork(job) && process.env.REPOCARE_REPRO_ALLOW_NETWORK !== 'true') { raw.checks.push({ id: 'dependency-network', status: 'blocked', title: '依赖准备尚未启用', detail: '计划包含依赖安装，当前准备阶段网络默认关闭。', remedy: '核对依赖来源并由管理员显式配置受支持的准备环境。' }); raw.status = 'blocked'; }
+      if (requiresDependencyNetwork(job) && process.env.REPOCARE_REPRO_ALLOW_NETWORK !== 'true' && !await hasCachedDependencies(root(), job, workspace, docker.runnerImageId)) { raw.checks.push({ id: 'dependency-network', status: 'blocked', title: '依赖准备尚未启用', detail: '计划包含依赖安装，当前准备阶段网络默认关闭。', remedy: '核对依赖来源并由管理员显式配置受支持的准备环境。' }); raw.status = 'blocked'; }
       const preflight = { ...raw, checkedAt: new Date().toISOString(), planHash: createHash('sha256').update(JSON.stringify(job.plan)).digest('hex'), commitSha: source.commitSha, runnerImageId: docker.runnerImageId };
       const artifacts = await collectArtifacts(jobDir);
       save({ status: preflight.status === 'blocked' ? 'blocked' : 'reproduced', phase: 'evidence', preflight, artifacts, finishedAt: new Date().toISOString(), progress: preflight.status === 'blocked' ? '静态预检发现执行条件受阻；未运行项目代码。' : '静态预检完成，仍需核对范围与人工确认执行。' });

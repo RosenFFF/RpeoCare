@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInlineAuditTask } from '../../src/server/audit/enqueue';
+import { claimTask, ownsTask, releaseTask } from '../../src/server/audit/queue';
 import { executeRun } from '../../src/server/audit/runner';
 import { cancelRun, createRun, db, getRun, updateRun } from '../../src/server/audit/store';
 import { saveSnapshot } from '../../src/server/workbench/store';
@@ -135,4 +137,42 @@ test('a content response arriving immediately after cancellation cannot overwrit
   assert.equal(cancelled.report, undefined);
   assert.equal(cancelled.nodes.find(node => node.id === 'report')?.status, 'cancelled');
   assert.equal(requestsAfterCancel, 0);
+});
+
+test('内联体检超过原租期仍保持独占，完成后释放租约', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
+  const gate = Promise.withResolvers<void>();
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => { await gate.promise; return remoteResponse(input); });
+  const run = createRun('inline-owner', 'https://github.com/example/project');
+  const execution = runInlineAuditTask();
+  try {
+    const lease = db().prepare('SELECT worker FROM run_leases WHERE run_id=?').get(run.id)!;
+    for (let elapsed = 0; elapsed < 60_000; elapsed += 10_000) t.mock.timers.tick(10_000);
+    assert.equal(ownsTask(String(lease.worker), run.id), true);
+    assert.equal(claimTask('second-worker'), undefined);
+  } finally { gate.resolve(); await execution; }
+  assert.equal(getRun(run.id)?.status, 'completed');
+  assert.equal(db().prepare('SELECT 1 FROM run_leases WHERE run_id=?').get(run.id), undefined);
+});
+
+test('租约失效后无接管者则结束任务，有接管者则保留其运行状态', async () => {
+  const run = createRun('expired-owner', 'https://github.com/example/project');
+  assert.equal(claimTask('first')?.id, run.id);
+  db().prepare('UPDATE run_leases SET expires=0 WHERE run_id=?').run(run.id);
+  assert.equal(claimTask('second')?.id, run.id);
+  await executeRun(run.id, undefined, 'first');
+  assert.equal(getRun(run.id)?.status, 'running');
+  db().prepare('UPDATE run_leases SET expires=0 WHERE run_id=?').run(run.id);
+  await executeRun(run.id, undefined, 'second');
+  assert.equal(getRun(run.id)?.status, 'failed');
+});
+
+test('异常退出释放租约时仅终结自己的运行中任务', () => {
+  const run = createRun('release-owner', 'https://github.com/example/project');
+  assert.equal(claimTask('release-worker')?.id, run.id);
+  releaseTask('previous-worker', run.id);
+  assert.equal(getRun(run.id)?.status, 'running');
+  releaseTask('release-worker', run.id);
+  assert.equal(getRun(run.id)?.status, 'failed');
+  assert.equal(ownsTask('release-worker', run.id), false);
 });
